@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -59,6 +60,7 @@ func New(cfg Config, db *store.Store, log *slog.Logger) http.Handler {
 		"GET /api/v1/search":            s.search,
 		"GET /api/v1/reverse":           s.reverse,
 		"POST /api/v1/route":            s.route,
+		"GET /api/v1/region":            s.region,
 		"GET /map/region.pmtiles":       s.tiles,
 		"GET /map/styles/{name}":        s.style,
 		"GET /map/fonts/{font}/{range}": s.font,
@@ -432,7 +434,29 @@ func (s *server) tiles(w http.ResponseWriter, r *http.Request, _ store.Device) {
 	http.ServeContent(w, r, "", st.ModTime(), f)
 }
 
+// region reads the bounds stored at a fixed place in the PMTiles v3 header.
+func (s *server) region(w http.ResponseWriter, _ *http.Request, _ store.Device) {
+	f, err := os.Open(s.tilesPath())
+	if err != nil {
+		fail(w, 503, "service_unavailable", "The map is still being prepared")
+		return
+	}
+	defer f.Close()
+	head := make([]byte, 127)
+	if _, err := io.ReadFull(f, head); err != nil || string(head[:7]) != "PMTiles" || head[7] != 3 {
+		s.internal(w, errors.New("unreadable map file"))
+		return
+	}
+	degrees := func(at int) float64 { return float64(int32(binary.LittleEndian.Uint32(head[at:]))) / 1e7 }
+	reply(w, 200, map[string]float64{"west": degrees(102), "south": degrees(106), "east": degrees(110), "north": degrees(114)})
+}
+
+// base is the address written in styles. A phone may reach the server by its
+// home address or its public one, so it says which one it uses.
 func (s *server) base(r *http.Request) string {
+	if u, err := url.Parse(r.URL.Query().Get("base")); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.RawQuery == "" {
+		return strings.TrimRight(u.String(), "/")
+	}
 	if s.cfg.PublicURL != "" {
 		return strings.TrimRight(s.cfg.PublicURL, "/")
 	}

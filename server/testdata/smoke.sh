@@ -23,7 +23,17 @@ ENV
 compose() { docker compose -p equusmap-smoke --project-directory "$dir" -f "$dir/docker-compose.yml" -f "$here/compose.smoke.yml" "$@"; }
 finish() {
   code=$?
-  [ $code = 0 ] || compose logs --tail 40
+  if [ $code != 0 ]; then
+    curl -s -m 5 "$url/api/v1/health" || true
+    df -h / | tail -1
+    compose ps -a
+    for service in prepare photon valhalla api samples; do
+      compose logs --no-color --tail 15 $service > "$dir/log" 2>&1 || true
+      cat "$dir/log"
+      # Shows the end of each log on the run page, readable without an account.
+      [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=$service::$(cut -c1-300 "$dir/log" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+    done
+  fi
   compose down -v >/dev/null 2>&1 || true
   rm -r "$dir"
   exit $code
@@ -49,6 +59,7 @@ get() { curl -s -H "Authorization: Bearer $token" "$@"; }
 
 has "token required" "$(curl -s "$url/map/region.pmtiles")" unauthorized
 has "map" "$(get -r 0-6 "$url/map/region.pmtiles")" PMTiles
+has "region" "$(get "$url/api/v1/region")" '"west":7.'
 has "style" "$(get "$url/map/styles/dark.json")" "pmtiles://$url/map/region.pmtiles"
 has "address" "$(get -G --data-urlencode "q=7 avenue de la costa" "$url/api/v1/search")" '"housenumber":"7"'
 has "reverse" "$(get "$url/api/v1/reverse?lat=43.7396&lon=7.4273")" Monaco

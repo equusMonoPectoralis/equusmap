@@ -140,6 +140,12 @@ paths:
       summary: Compute a route (Valhalla request and answer; format=osrm is supported)
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/region:
+    get:
+      summary: Bounds of the map
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {west: {type: number}, south: {type: number}, east: {type: number}, north: {type: number}}}}}}
+        default: {$ref: "#/components/responses/Error"}
   /map/region.pmtiles:
     get:
       summary: Map tiles, read by byte ranges
@@ -147,7 +153,9 @@ paths:
   /map/styles/{name}:
     get:
       summary: Map style
-      parameters: [{name: name, in: path, required: true, schema: {enum: [light.json, dark.json]}}]
+      parameters:
+        - {name: name, in: path, required: true, schema: {enum: [light.json, dark.json]}}
+        - {name: base, in: query, schema: {type: string}, description: Address the phone uses to reach the server}
       responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
   /map/fonts/{font}/{range}:
     get:

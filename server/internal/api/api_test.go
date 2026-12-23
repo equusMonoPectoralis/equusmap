@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -23,6 +24,7 @@ type env struct {
 	logs  *bytes.Buffer
 	token string
 	seen  string
+	dir   string
 }
 
 func setup(t *testing.T, history bool) *env {
@@ -46,7 +48,7 @@ func setup(t *testing.T, history bool) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	e.db = db
+	e.db, e.dir = db, dir
 	e.h = New(Config{Version: "test", DataDir: dir, FontsDir: filepath.Join(dir, "fonts"),
 		PhotonURL: engine.URL, ValhallaURL: engine.URL, HistoryEnabled: history}, db,
 		slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
@@ -97,7 +99,7 @@ func TestEverythingButHealthNeedsAToken(t *testing.T) {
 		{"GET", "/api/v1/devices"}, {"DELETE", "/api/v1/devices/x"}, {"POST", "/api/v1/favorites/sync"},
 		{"GET", "/api/v1/trips"}, {"PUT", "/api/v1/trips/x"}, {"DELETE", "/api/v1/trips"}, {"DELETE", "/api/v1/data"},
 		{"GET", "/api/v1/search?q=a"}, {"GET", "/api/v1/reverse?lat=1&lon=1"}, {"POST", "/api/v1/route"},
-		{"GET", "/map/region.pmtiles"}, {"GET", "/map/styles/light.json"}, {"GET", "/map/fonts/a/0-255.pbf"},
+		{"GET", "/api/v1/region"}, {"GET", "/map/region.pmtiles"}, {"GET", "/map/styles/light.json"}, {"GET", "/map/fonts/a/0-255.pbf"},
 	} {
 		if w := e.do(c[0], c[1], "{}"); w.Code != 401 {
 			t.Errorf("%s %s: %d, want 401", c[0], c[1], w.Code)
@@ -190,4 +192,28 @@ func TestDeleteDataRevokesAccess(t *testing.T) {
 	e.want(e.do("POST", "/api/v1/favorites/sync", `{"since":0,"changes":[{"id":"a","data":{ "n": 1 }}]}`), 200)
 	e.want(e.do("DELETE", "/api/v1/data", ""), 204)
 	e.want(e.do("GET", "/api/v1/devices", ""), 401)
+}
+
+func TestStyleUsesTheAddressOfThePhone(t *testing.T) {
+	e := setup(t, false)
+	if b := e.do("GET", "/map/styles/light.json?base=http://192.168.1.5:8080/", "").Body.String(); !strings.Contains(b, `"pmtiles://http://192.168.1.5:8080/map/region.pmtiles"`) {
+		t.Error("base ignored")
+	}
+	if b := e.do("GET", "/map/styles/light.json?base=javascript:x", "").Body.String(); !strings.Contains(b, `"pmtiles://http://example.com/map`) {
+		t.Error("invalid base accepted")
+	}
+}
+
+func TestRegionBounds(t *testing.T) {
+	e := setup(t, false)
+	e.want(e.do("GET", "/api/v1/region", ""), 500) // the sample file is too short
+	head := make([]byte, 127)
+	copy(head, "PMTiles\x03")
+	for i, v := range []int32{-14000000, 481000000, 35000000, 492000000} {
+		binary.LittleEndian.PutUint32(head[102+4*i:], uint32(v))
+	}
+	os.WriteFile(filepath.Join(e.dir, "map", "region.pmtiles"), head, 0o644)
+	if got := strings.TrimSpace(e.do("GET", "/api/v1/region", "").Body.String()); got != `{"east":3.5,"north":49.2,"south":48.1,"west":-1.4}` {
+		t.Error(got)
+	}
 }
