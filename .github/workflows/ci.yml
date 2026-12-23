@@ -43,7 +43,8 @@ jobs:
           run() { docker run --rm --platform linux/arm64 "$@"; }
           run equusmap-server:arm64 version
           run --entrypoint java equusmap-server:arm64 -jar /app/planetiler.jar --version
-          run --entrypoint java equusmap-server:arm64 -jar /app/photon.jar --help > /dev/null
+          run --entrypoint java equusmap-server:arm64 -jar /app/photon.jar --help > photon.txt 2>&1 || true
+          grep -i usage photon.txt
           docker manifest inspect ghcr.io/valhalla/valhalla-scripted:3.9.3 | grep -q '"arm64"'
   android:
     runs-on: ubuntu-latest

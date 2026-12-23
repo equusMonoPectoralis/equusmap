@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -31,11 +29,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.equusmap.ui.theme.Space
 import kotlin.math.roundToInt
@@ -78,16 +76,19 @@ fun AppSheet(key: Any, wide: Boolean, initial: SheetHeight, onCovered: (bottom: 
         val scope = rememberCoroutineScope()
         fun step(by: Int) { SheetHeight.entries.getOrNull(state.targetValue.ordinal + by)?.let { scope.launch { state.animateTo(it) } } }
         Surface(
-            Modifier.offset { IntOffset(0, state.requireOffset().roundToInt()) }.fillMaxWidth()
-                .height(with(density) { (total * 0.9f).toDp() })
+            Modifier.layout { measurable, constraints ->
+                // As tall as what is visible, so that the end of a list can be reached at any height.
+                val top = state.requireOffset().roundToInt()
+                val height = (total.roundToInt() - top).coerceAtLeast(0)
+                val sheet = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                layout(sheet.width, total.roundToInt()) { sheet.place(0, top) }
+            }.fillMaxWidth()
                 .anchoredDraggable(state, Orientation.Vertical)
                 .semantics { expand { step(1); true }; collapse { step(-1); true } },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 3.dp,
         ) {
-            // Keeps the end of a list reachable at half height.
-            val visible = with(density) { (total - state.requireOffset()).coerceIn(0f, total).toDp() }
-            Column(Modifier.height(visible).navigationBarsPadding()) {
+            Column(Modifier.navigationBarsPadding()) {
                 Box(
                     Modifier.padding(vertical = Space.m).size(32.dp, 4.dp).align(Alignment.CenterHorizontally)
                         .background(MaterialTheme.colorScheme.outlineVariant, CircleShape),
