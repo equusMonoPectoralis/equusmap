@@ -16,6 +16,8 @@ FROM eclipse-temurin:25-jre
 LABEL org.opencontainers.image.source="https://github.com/equusMonoPectoralis/equusmap" \
       org.opencontainers.image.licenses="GPL-3.0-only"
 ENV MAP_TOOL_VERSION=0.11.2
+# Created first: some builders would give this folder the mode of the files below, which locks it.
+RUN mkdir /app
 ADD --chmod=644 --checksum=sha256:ef972d7ce4688c182fe05399dbebc877cb23ea38467f91454f61c9d95fb32248 https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar /app/planetiler.jar
 ADD --chmod=644 --checksum=sha256:a89707c0045e4807b2a1180e132e68e108d998709f48b6c94b98a6e281f571a5 https://github.com/komoot/photon/releases/download/1.3.0/photon-1.3.0.jar /app/photon.jar
 COPY --from=fonts /fonts /app/fonts
