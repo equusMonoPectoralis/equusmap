@@ -23,7 +23,9 @@ Status: to do, in progress, done, blocked. "Done" means built and tested; the ev
 | A7 | Timed rerouting | 40 m, 8 s, 15 s, network loss | Every case has a unit test | feature/android-navigation | done |
 | A8 | Privacy | History options, erase phone and server | No request to another host during a session | feature/android-privacy | done |
 | A9 | Quality | TalkBack, large fonts, tablets, start time, battery | Measured on real phones | feature/android-quality | in progress |
-| D1 | Documentation | README, site, Docker Hub page | Every command tested | feature/docs | in progress |
+| D1 | Documentation | README, site, Docker Hub page | Every command tested | feature/docs | done |
+
+Still open for A9: voice, QR camera, battery and a real drive on real phones; TalkBack by hand; France as a whole; SWAG and WireGuard on a real network.
 
 ## Later
 
