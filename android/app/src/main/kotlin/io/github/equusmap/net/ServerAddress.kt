@@ -17,7 +17,14 @@ sealed interface AddressCheck {
 fun checkAddress(input: String): AddressCheck {
     val text = input.trim()
     if (text.isEmpty()) return AddressCheck.Invalid
-    val url = (if ("://" in text) text else "https://$text").toHttpUrlOrNull()
+    val https = "https://$text".toHttpUrlOrNull()
+    // 192.168.1.20:8080 is what a home server shows: plain HTTP, still to be confirmed.
+    val homeServer = https != null && https.port != 443 && isPrivateHost(https.host)
+    val url = when {
+        "://" in text -> text.toHttpUrlOrNull()
+        homeServer -> "http://$text".toHttpUrlOrNull()
+        else -> https
+    }
     if (url == null || url.query != null || url.username.isNotEmpty()) return AddressCheck.Invalid
     val clean = url.newBuilder().fragment(null).build()
     return when {

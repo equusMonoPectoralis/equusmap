@@ -183,7 +183,7 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
         )
 
         Box(Modifier.fillMaxSize().offset(y = with(density) { -bottom.toDp() }).then(if (bottom == 0) Modifier.safeDrawingPadding() else Modifier)) {
-            Attribution(Modifier.align(Alignment.BottomStart).padding(start = with(density) { start.toDp() } + Space.s, bottom = Space.xs))
+            Attribution(Modifier.align(Alignment.BottomStart).padding(start = with(density) { start.toDp() } + Space.s, end = 88.dp, bottom = Space.xs))
             Column(
                 Modifier.align(Alignment.BottomEnd).padding(Space.l),
                 horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Space.m),
@@ -258,7 +258,7 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
 private fun WindowTop(): Int = androidx.compose.foundation.layout.WindowInsets.safeDrawing.getTop(LocalDensity.current)
 
 @Composable
-fun Attribution(modifier: Modifier) = Surface(modifier, shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)) {
+fun Attribution(modifier: Modifier) = Surface(modifier, shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), contentColor = MaterialTheme.colorScheme.onSurface) {
     Text(stringResource(R.string.attribution), Modifier.padding(horizontal = Space.xs), style = MaterialTheme.typography.labelSmall)
 }
 

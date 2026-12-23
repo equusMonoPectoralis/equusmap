@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,7 +63,7 @@ import uniffi.ferrostar.RouteStep
 fun ColumnScope.PlaceSheet(model: MainViewModel, data: AppData, place: Place) {
     val saved = data.visibleFavorites.find { it.place.isSameSpot(place) }
     var saving by rememberSaveable(place.lat, place.lon) { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Text(place.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         if (place.detail.isNotEmpty()) Text(place.detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (saved != null) Text(stringResource(R.string.saved_as, saved.title()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

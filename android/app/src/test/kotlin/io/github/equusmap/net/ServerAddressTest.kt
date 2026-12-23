@@ -20,6 +20,13 @@ class ServerAddressTest {
         }
     }
 
+    @Test fun `address and port of a home server`() {
+        assertEquals("http://192.168.1.20:8080/", (checkAddress("192.168.1.20:8080") as AddressCheck.NeedsConfirmation).url.toString())
+        assertEquals("https://192.168.1.20/", (checkAddress("192.168.1.20") as AddressCheck.Secure).url.toString())
+        assertEquals("https://maps.example.com:8443/", (checkAddress("maps.example.com:8443") as AddressCheck.Secure).url.toString())
+        assertEquals("https://192.168.1.20:8443/", (checkAddress("https://192.168.1.20:8443") as AddressCheck.Secure).url.toString())
+    }
+
     @Test fun `odd input is refused`() {
         for (bad in listOf("", "ftp://nas", "https://", "https://a b", "https://user@host", "https://host/?x=1")) {
             assertEquals(bad, AddressCheck.Invalid, checkAddress(bad))

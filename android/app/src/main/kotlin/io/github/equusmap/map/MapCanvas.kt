@@ -132,7 +132,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         placed = true
     }
     val ready = style ?: return
-    LaunchedEffect(ready, content.pin) {
+    LaunchedEffect(ready, content.pin, content.bottom, content.start) {
         ready.getSourceAs<GeoJsonSource>(PIN)?.setGeoJson(
             FeatureCollection.fromFeatures(listOfNotNull(content.pin?.let { Feature.fromGeometry(it.geo()) })),
         )

@@ -55,6 +55,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
     BackHandler(onBack = onClose)
     val scope = rememberCoroutineScope()
     var test by remember { mutableStateOf<Load<Health>>(Load.Idle) }
+    var changing by rememberSaveable { mutableStateOf(false) }
     var leaving by rememberSaveable { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
@@ -71,7 +72,11 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                             is Load.Ready -> if (t.value.status == "ok") stringResource(R.string.server_ok, t.value.version) else stringResource(R.string.problem_preparing)
                             is Load.Failed -> stringResource(t.problem.text())
                             Load.Loading -> stringResource(R.string.connecting)
-                            Load.Idle -> null
+                            Load.Idle -> when (val c = state.connecting) {
+                                is Load.Failed -> stringResource(R.string.address_kept, stringResource(c.problem.text()))
+                                Load.Loading -> stringResource(R.string.connecting)
+                                else -> null
+                            }
                         }
                         if (text != null) Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     },
@@ -83,6 +88,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                             test = try { model.client?.health()?.let { Load.Ready(it) } ?: Load.Idle } catch (e: ServerException) { Load.Failed(e.problem) }
                         }
                     }) { Text(stringResource(R.string.test_connection)) }
+                    FilledTonalButton({ test = Load.Idle; changing = true }) { Text(stringResource(R.string.change_address)) }
                     TextButton({ leaving = true }) { Text(stringResource(R.string.disconnect)) }
                 }
                 Section(R.string.section_look)
@@ -132,6 +138,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
             dismissButton = { TextButton({ erasing = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    if (changing) AddressDialog(data.server.orEmpty(), { changing = false }) { model.changeAddress(it) }
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
         title = { Text(stringResource(R.string.disconnect)) },

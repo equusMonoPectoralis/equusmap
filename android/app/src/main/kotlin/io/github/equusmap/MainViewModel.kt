@@ -147,6 +147,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The new address is kept only if the same server answers there with this phone's token. */
+    fun changeAddress(address: HttpUrl) = viewModelScope.launch {
+        val token = data.value.sealedToken?.let(SecretBox::open) ?: return@launch
+        ui.update { it.copy(connecting = Load.Loading) }
+        try {
+            ServerClient(address, token).run { health(); region() }
+            navigator.stop()
+            store.update { it.copy(server = address.toString()) }
+            useSavedServer()
+            ui.update { it.copy(connecting = Load.Idle) }
+        } catch (e: ServerException) {
+            ui.update { it.copy(connecting = Load.Failed(e.problem)) }
+        }
+    }
+
     fun forgetServer() {
         navigator.stop()
         client = null

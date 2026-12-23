@@ -25,6 +25,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,7 +64,6 @@ import okhttp3.HttpUrl
 
 @Composable
 fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
-    var typing by rememberSaveable { mutableStateOf(lastServer != null) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf(lastServer.orEmpty()) }
     var code by rememberSaveable { mutableStateOf("") }
@@ -82,20 +82,19 @@ fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
     }
 
     LaunchedEffect(state.pairLink) {
-        state.pairLink?.let { address = it.address; code = it.code; typing = true; scanning = false; model.pairLinkShown(); submit() }
+        state.pairLink?.let { address = it.address; code = it.code; scanning = false; model.pairLinkShown(); submit() }
     }
 
     val context = LocalContext.current
     val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         scanning = granted
         cameraDenied = !granted
-        if (!granted) typing = true
     }
 
     if (scanning) {
         BackHandler { scanning = false }
         ScannerScreen(onClose = { scanning = false }) { text ->
-            parsePairLink(text)?.let { address = it.address; code = it.code; typing = true; scanning = false; submit() }
+            parsePairLink(text)?.let { address = it.address; code = it.code; scanning = false; submit() }
         }
         return
     }
@@ -125,47 +124,72 @@ fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                     )
                 }
-                if (typing) {
-                    OutlinedTextField(
-                        address, { address = it; addressError = null }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text(stringResource(R.string.server_address)) },
-                        placeholder = { Text(stringResource(R.string.server_address_hint)) },
-                        isError = addressError != null,
-                        supportingText = addressError?.let { { Text(stringResource(it)) } },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                    )
-                    OutlinedTextField(
-                        code, { code = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text(stringResource(R.string.pairing_code)) },
-                        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false),
-                    )
-                    val busy = state.connecting == Load.Loading
-                    Button(::submit, Modifier.fillMaxWidth(), enabled = !busy && address.isNotBlank() && code.isNotBlank()) {
-                        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Text(stringResource(if (busy) R.string.connecting else R.string.connect), Modifier.padding(start = Space.s))
-                    }
+                OutlinedTextField(
+                    address, { address = it; addressError = null }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.server_address)) },
+                    placeholder = { Text(stringResource(R.string.server_address_hint)) },
+                    isError = addressError != null,
+                    supportingText = { Text(stringResource(addressError ?: R.string.server_address_help)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                )
+                OutlinedTextField(
+                    code, { code = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.pairing_code)) },
+                    keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+                )
+                val busy = state.connecting == Load.Loading
+                Button(::submit, Modifier.fillMaxWidth(), enabled = !busy && address.isNotBlank() && code.isNotBlank()) {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text(stringResource(if (busy) R.string.connecting else R.string.connect), Modifier.padding(start = Space.s))
                 }
                 val scan = {
                     if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanning = true
                     else askCamera.launch(Manifest.permission.CAMERA)
                 }
-                if (typing) {
-                    TextButton(scan, Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan)) }
-                } else {
-                    Button(scan, Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan)) }
-                    TextButton({ typing = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.type_instead)) }
-                }
+                OutlinedButton(scan, Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan)) }
             }
         }
     }
 
-    confirm?.let { url ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text(stringResource(R.string.http_title)) },
-            text = { Text(stringResource(R.string.http_text, url.host)) },
-            confirmButton = { TextButton({ confirm = null; model.connect(url, code) }) { Text(stringResource(R.string.http_accept)) } },
-            dismissButton = { TextButton({ confirm = null }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
+    confirm?.let { url -> HttpDialog(url, { confirm = null }) { confirm = null; model.connect(url, code) } }
+}
+
+@Composable
+private fun HttpDialog(url: HttpUrl, onCancel: () -> Unit, onAccept: () -> Unit) = AlertDialog(
+    onDismissRequest = onCancel,
+    title = { Text(stringResource(R.string.http_title)) },
+    text = { Text(stringResource(R.string.http_text, url.host)) },
+    confirmButton = { TextButton(onAccept) { Text(stringResource(R.string.http_accept)) } },
+    dismissButton = { TextButton(onCancel) { Text(stringResource(R.string.cancel)) } },
+)
+
+/** Same server, other address: the phone stays paired. */
+@Composable
+fun AddressDialog(current: String, onClose: () -> Unit, onAddress: (HttpUrl) -> Unit) {
+    var address by rememberSaveable { mutableStateOf(current) }
+    var error by rememberSaveable { mutableStateOf<Int?>(null) }
+    var confirm by remember { mutableStateOf<HttpUrl?>(null) }
+    confirm?.let { url -> HttpDialog(url, onClose) { onAddress(url); onClose() }; return }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.change_address)) },
+        text = {
+            OutlinedTextField(
+                address, { address = it; error = null }, singleLine = true, label = { Text(stringResource(R.string.server_address)) },
+                isError = error != null, supportingText = { Text(stringResource(error ?: R.string.change_address_text)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+            )
+        },
+        confirmButton = {
+            TextButton({
+                when (val check = checkAddress(address)) {
+                    is AddressCheck.Secure -> { onAddress(check.url); onClose() }
+                    is AddressCheck.NeedsConfirmation -> confirm = check.url
+                    AddressCheck.InsecurePublic -> error = R.string.address_insecure
+                    AddressCheck.Invalid -> error = R.string.address_invalid
+                }
+            }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+    )
 }

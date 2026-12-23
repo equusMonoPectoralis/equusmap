@@ -90,7 +90,7 @@ class ServerClient(val base: HttpUrl, private val token: String?) {
         val text = try {
             call(Request.Builder().url(url("api/v1/health")).build())
         } catch (e: ServerException) {
-            throw if (e.problem == Problem.SERVER) ServerException(Problem.NOT_EQUUSMAP, e) else e
+            throw if (e.problem == Problem.SERVER || e.problem == Problem.TOO_OLD) ServerException(Problem.NOT_EQUUSMAP, e) else e
         }
         val health = try {
             AppJson.decodeFromString<Health>(text)
@@ -180,6 +180,7 @@ class ServerClient(val base: HttpUrl, private val token: String?) {
 
     private fun problemOf(status: Int, body: String): Problem = when {
         status == 401 -> Problem.SIGNED_OUT
+        status == 404 -> Problem.TOO_OLD // every address this app calls exists on a current server
         status == 403 && "invalid_code" in body -> Problem.WRONG_CODE
         status == 403 && "history_disabled" in body -> Problem.HISTORY_OFF
         status == 429 -> Problem.TOO_MANY_ATTEMPTS

@@ -70,10 +70,14 @@ fun ScannerScreen(onClose: () -> Unit, onText: (String) -> Unit) {
 private fun readQr(image: ImageProxy): String? {
     val plane = image.planes[0]
     val bytes = ByteArray(plane.buffer.remaining()).also { plane.buffer.get(it) }
-    // The last row may be shorter than the stride.
-    val rows = minOf(image.height, bytes.size / plane.rowStride)
+    return readQr(bytes, plane.rowStride, image.width, image.height)
+}
+
+/** [bytes] holds one grey level per pixel, in rows of [stride] bytes. The last row may be shorter. */
+internal fun readQr(bytes: ByteArray, stride: Int, width: Int, height: Int): String? {
+    val rows = minOf(height, bytes.size / stride)
     if (rows == 0) return null
-    val source = PlanarYUVLuminanceSource(bytes, plane.rowStride, rows, 0, 0, image.width, rows, false)
+    val source = PlanarYUVLuminanceSource(bytes, stride, rows, 0, 0, width, rows, false)
     val hints = mapOf(DecodeHintType.TRY_HARDER to true, DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE))
     for (candidate in listOf(source, source.invert())) {
         try {

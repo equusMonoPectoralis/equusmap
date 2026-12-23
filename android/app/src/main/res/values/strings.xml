@@ -8,14 +8,17 @@
 
     <string name="welcome_title">Your maps, your server</string>
     <string name="welcome_text">equusMap finds addresses and guides you with your own server. Nothing is sent to anyone else.</string>
-    <string name="welcome_steps">On your server, run the command below. It shows a QR code that works once, for 10 minutes.</string>
+    <string name="welcome_steps">Enter the address of your server, then the code shown by this command. The code works once, for 10 minutes. You can also scan its QR code.</string>
     <string name="welcome_command" translatable="false">docker compose exec api equusmap pair</string>
     <string name="scan">Scan the QR code</string>
-    <string name="type_instead">Type the address instead</string>
     <string name="scan_hint">Point the camera at the QR code</string>
-    <string name="camera_denied">Without the camera, type the address and the code shown under the QR code.</string>
+    <string name="camera_denied">Without the camera, type the address and the code.</string>
     <string name="server_address">Server address</string>
-    <string name="server_address_hint">https://maps.example.com</string>
+    <string name="server_address_hint">192.168.1.20:8080</string>
+    <string name="server_address_help">Address and port, or your domain: https://maps.example.com</string>
+    <string name="change_address">Change address</string>
+    <string name="change_address_text">For the same server reached another way, such as your domain or VPN.</string>
+    <string name="address_kept">%1$s The old address is kept.</string>
     <string name="pairing_code">Pairing code</string>
     <string name="connect">Connect</string>
     <string name="connecting">Connecting…</string>
