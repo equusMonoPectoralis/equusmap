@@ -14,6 +14,33 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    // The release key never enters the repository: its path and passwords come from the environment.
+    val keyFile = System.getenv("EQUUSMAP_KEYSTORE")
+    signingConfigs {
+        if (keyFile != null) create("release") {
+            storeFile = file(keyFile)
+            storePassword = System.getenv("EQUUSMAP_KEYSTORE_PASSWORD")
+            keyAlias = "equusmap"
+            keyPassword = System.getenv("EQUUSMAP_KEYSTORE_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+    // One small file per kind of phone, and one that fits all.
+    splits {
+        abi {
+            isEnable = providers.gradleProperty("splitApks").isPresent
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
