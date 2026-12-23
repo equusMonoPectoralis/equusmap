@@ -1,0 +1,8 @@
+# Serves the small address sample, so that tests do not download 1.6 GB.
+services:
+  samples:
+    image: caddy:2.11.9-alpine
+    command: ["caddy", "file-server", "--root", "/srv", "--listen", ":80"]
+    volumes: ["${SAMPLES}:/srv:ro"]
+  prepare:
+    depends_on: [samples]

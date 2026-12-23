@@ -1,0 +1,69 @@
+#!/bin/sh
+# Installs the server in an empty folder with the two release files, on Monaco,
+# then checks every feature. Usage: smoke.sh IMAGE TAG
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+port=${SMOKE_PORT:-18090}
+url=http://127.0.0.1:$port
+dir=$(mktemp -d)
+cp "$here/../docker-compose.yml" "$dir/"
+cp "$here/../example.env" "$dir/.env"
+cat >> "$dir/.env" <<ENV
+PUBLIC_URL=$url
+EQUUSMAP_BIND=127.0.0.1
+EQUUSMAP_PORT=$port
+EQUUSMAP_IMAGE=$1
+EQUUSMAP_VERSION=$2
+REGION=custom
+REGION_PBF_URL=https://download.geofabrik.de/europe/monaco-latest.osm.pbf
+REGION_ADDRESSES_URL=http://samples/addresses.jsonl.zst
+REGION_OUTLINE_URL=http://samples/monaco.poly
+SAMPLES=$here
+ENV
+compose() { docker compose -p equusmap-smoke --project-directory "$dir" -f "$dir/docker-compose.yml" -f "$here/compose.smoke.yml" "$@"; }
+finish() {
+  code=$?
+  [ $code = 0 ] || compose logs --tail 40
+  compose down -v >/dev/null 2>&1 || true
+  rm -r "$dir"
+  exit $code
+}
+trap finish EXIT
+fail() { echo "FAIL: $*"; exit 1; }
+has() { case "$2" in *"$3"*) echo "ok: $1" ;; *) fail "$1: $2" ;; esac; }
+
+compose up -d
+start=$(date +%s)
+until curl -s "$url/api/v1/health" | grep -q '"status":"ok"'; do
+  [ $(($(date +%s) - start)) -lt 1200 ] || fail "not ready after 20 minutes"
+  sleep 3
+done
+echo "ok: ready after $(($(date +%s) - start)) s"
+
+code=$(compose exec -T api equusmap pair | awk '/^Code/{print $2}')
+body="{\"code\":\"$code\",\"device_name\":\"smoke\"}"
+token=$(curl -s "$url/api/v1/pair" -d "$body" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+[ ${#token} = 43 ] || fail "no token"
+has "code works once" "$(curl -s "$url/api/v1/pair" -d "$body")" invalid_code
+get() { curl -s -H "Authorization: Bearer $token" "$@"; }
+
+has "token required" "$(curl -s "$url/map/region.pmtiles")" unauthorized
+has "map" "$(get -r 0-6 "$url/map/region.pmtiles")" PMTiles
+has "style" "$(get "$url/map/styles/dark.json")" "pmtiles://$url/map/region.pmtiles"
+has "address" "$(get -G --data-urlencode "q=7 avenue de la costa" "$url/api/v1/search")" '"housenumber":"7"'
+has "reverse" "$(get "$url/api/v1/reverse?lat=43.7396&lon=7.4273")" Monaco
+has "route" "$(get "$url/api/v1/route" -d '{"locations":[{"lat":43.731234,"lon":7.414321},{"lat":43.7401,"lon":7.4269}],"costing":"auto","format":"osrm","banner_instructions":true}')" bannerInstructions
+has "favorites" "$(get "$url/api/v1/favorites/sync" -d '{"since":0,"changes":[{"id":"home","data":{"name":"Home"}}]}')" '"rev":1'
+has "history off" "$(get "$url/api/v1/trips")" history_disabled
+
+compose exec -T api equusmap backup /data/db/backup.db
+echo "ok: backup"
+if compose logs 2>&1 | grep -iE "costa|43\.7396|43\.7312|$token|$code"; then fail "private data in the logs"; fi
+echo "ok: private logs"
+
+compose up -d --force-recreate prepare >/dev/null 2>&1
+sleep 5
+compose logs prepare 2>&1 | grep -q 'step ' && fail "data was rebuilt although nothing changed"
+echo "ok: restart keeps data"
+has "erase" "$(get -X DELETE -o /dev/null -w '%{http_code}' "$url/api/v1/data")" 204
+has "erased" "$(get "$url/api/v1/devices")" unauthorized

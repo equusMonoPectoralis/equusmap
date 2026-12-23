@@ -30,6 +30,7 @@ const usage = `equusmap - self-hosted maps and navigation
 
   serve                 run the API (default command of the container)
   prepare [--update]    build the data of the region; --update looks for newer data
+  filter OUTLINE        keep the places of an address dump (stdin to stdout) inside a .poly file
   photon                run the address search engine
   pair [--user NAME]    show a single-use QR code to connect a phone
   devices               list connected devices
@@ -65,6 +66,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 		return serve(ctx)
 	case "prepare":
 		return prepareData(ctx, args)
+	case "filter":
+		return filter(args)
 	case "photon":
 		return photon(ctx)
 	case "pair":
@@ -193,6 +196,25 @@ func prepareData(ctx context.Context, args []string) error {
 		ToolVersion: env("MAP_TOOL_VERSION", "unknown"), Memory: env("PREPARE_MEMORY", "2g"),
 		Languages: env("SEARCH_LANGUAGES", "en,fr,de"), Update: *update, Log: logger(),
 	})
+}
+
+// filter makes a small address dump to share or to use with REGION=custom.
+func filter(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: equusmap filter OUTLINE < dump.jsonl > region.jsonl")
+	}
+	f, err := os.Open(args[0])
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	area, err := prepare.ParseOutline(f)
+	if err != nil {
+		return err
+	}
+	kept, err := prepare.Filter(os.Stdin, os.Stdout, area)
+	fmt.Fprintln(os.Stderr, "places kept:", kept)
+	return err
 }
 
 // photon waits for the first index, then becomes the search engine.
