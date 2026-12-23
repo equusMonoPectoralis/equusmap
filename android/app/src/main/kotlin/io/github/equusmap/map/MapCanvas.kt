@@ -1,0 +1,253 @@
+package io.github.equusmap.map
+
+import android.annotation.SuppressLint
+import android.graphics.RectF
+import android.location.Location
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.equusmap.net.Point
+import io.github.equusmap.net.Region
+import io.github.equusmap.ui.theme.RouteColors
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.LocationComponentOptions
+import org.maplibre.android.location.OnCameraTrackingChangedListener
+import org.maplibre.android.location.modes.CameraMode
+import org.maplibre.android.location.modes.RenderMode
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory as P
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+
+/** How the camera moves with the phone. */
+enum class Tracking { NONE, NORTH, DRIVING }
+
+/** What the map must show. The map never decides anything by itself. */
+data class MapContent(
+    val styleUrl: String,
+    val dark: Boolean,
+    val region: Region?,
+    val pin: Point? = null,
+    val routes: List<List<Point>> = emptyList(),
+    val selected: Int = 0,
+    val location: Location? = null,
+    val tracking: Tracking = Tracking.NONE,
+    /** Each new value shows the whole route once. */
+    val overview: Int = 0,
+    /** Pixels hidden by bars and sheets. */
+    val top: Int = 0,
+    val bottom: Int = 0,
+    val start: Int = 0,
+    val end: Int = 0,
+)
+
+interface MapEvents {
+    fun onLongPress(at: Point)
+    fun onRouteTap(index: Int)
+    fun onMoved(centre: Point)
+
+    /** The user moved the map: stop following. */
+    fun onTrackingLost()
+}
+
+@Composable
+fun MapCanvas(content: MapContent, events: MapEvents, description: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val listener by rememberUpdatedState(events)
+    var saved by rememberSaveable { mutableStateOf<CameraPosition?>(null) }
+    var placed by rememberSaveable { mutableStateOf(false) }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var style by remember { mutableStateOf<Style?>(null) }
+    val view = remember {
+        val options = MapLibreMapOptions.createFromAttributes(context).textureMode(false)
+            .logoEnabled(false).attributionEnabled(false).compassEnabled(true)
+        MapView(context, options).apply {
+            onCreate(null)
+            getMapAsync { m ->
+                m.addOnMapLongClickListener { p -> listener.onLongPress(Point(p.latitude, p.longitude)); true }
+                m.addOnMapClickListener { p ->
+                    val at = m.projection.toScreenLocation(p)
+                    val slop = 24 * resources.displayMetrics.density
+                    val hit = m.queryRenderedFeatures(RectF(at.x - slop, at.y - slop, at.x + slop, at.y + slop), ROUTES)
+                    val index = hit.firstOrNull()?.getNumberProperty("index")?.toInt()
+                    if (index != null) listener.onRouteTap(index)
+                    index != null
+                }
+                m.addOnCameraIdleListener {
+                    if (placed) saved = m.cameraPosition
+                    m.cameraPosition.target?.let { listener.onMoved(Point(it.latitude, it.longitude)) }
+                }
+                map = m
+            }
+        }
+    }
+    BindLifecycle(view)
+    AndroidView({ view }, modifier.semantics { contentDescription = description })
+
+    val m = map ?: return
+    LaunchedEffect(m, content.styleUrl) {
+        style = null
+        m.setStyle(Style.Builder().fromUri(content.styleUrl)) { loaded -> prepare(loaded, content.dark); style = loaded }
+    }
+    val driving = content.tracking == Tracking.DRIVING
+    LaunchedEffect(m, content.top, content.bottom, content.start, content.end, driving) {
+        // While driving, the road ahead matters more than the road behind.
+        val ahead = if (driving) ((view.height - content.top - content.bottom) * 0.35f).toInt().coerceAtLeast(0) else 0
+        m.setPadding(content.start, content.top + ahead, content.end, content.bottom)
+        val margin = (12 * context.resources.displayMetrics.density).toInt()
+        m.uiSettings.setCompassMargins(margin, content.top + margin, content.end + margin, margin)
+    }
+    LaunchedEffect(m, content.region) {
+        val r = content.region ?: return@LaunchedEffect
+        val position = saved
+        if (placed && position != null) m.cameraPosition = CameraPosition.Builder(position).padding(null).build()
+        else m.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(r.north, r.east, r.south, r.west), 0))
+        placed = true
+    }
+    val ready = style ?: return
+    LaunchedEffect(ready, content.pin) {
+        ready.getSourceAs<GeoJsonSource>(PIN)?.setGeoJson(
+            FeatureCollection.fromFeatures(listOfNotNull(content.pin?.let { Feature.fromGeometry(it.geo()) })),
+        )
+        val pin = content.pin
+        if (pin != null && content.routes.isEmpty()) {
+            m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pin.lat, pin.lon), maxOf(m.cameraPosition.zoom, 15.0)))
+        }
+    }
+    LaunchedEffect(ready, content.routes, content.selected) {
+        val features = content.routes.mapIndexed { i, line ->
+            Feature.fromGeometry(LineString.fromLngLats(line.map { it.geo() })).apply {
+                addNumberProperty("index", i)
+                addBooleanProperty("selected", i == content.selected)
+            }
+        }
+        ready.getSourceAs<GeoJsonSource>(ROUTES)?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+    LaunchedEffect(ready, content.routes, content.overview, content.bottom, content.start) {
+        val all = content.routes.flatten()
+        if (all.size > 1 && content.tracking == Tracking.NONE) {
+            val bounds = LatLngBounds.Builder().includes(all.map { LatLng(it.lat, it.lon) }).build()
+            m.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, (40 * context.resources.displayMetrics.density).toInt()))
+        }
+    }
+    ShowLocation(m, ready, content) { listener.onTrackingLost() }
+}
+
+@SuppressLint("MissingPermission") // locations only arrive once the permission is granted
+@Composable
+private fun ShowLocation(map: MapLibreMap, style: Style, content: MapContent, onLost: () -> Unit) {
+    val context = LocalContext.current
+    val lost by rememberUpdatedState(onLost)
+    val hasLocation = content.location != null
+    LaunchedEffect(style, hasLocation) {
+        if (!hasLocation) return@LaunchedEffect
+        map.locationComponent.activateLocationComponent(
+            LocationComponentActivationOptions.builder(context, style).useDefaultLocationEngine(false)
+                .locationComponentOptions(LocationComponentOptions.builder(context).trackingGesturesManagement(true).build()).build(),
+        )
+        map.locationComponent.isLocationComponentEnabled = true
+    }
+    LaunchedEffect(style, content.location) {
+        content.location?.let { if (map.locationComponent.isLocationComponentActivated) map.locationComponent.forceLocationUpdate(it) }
+    }
+    LaunchedEffect(style, hasLocation, content.tracking) {
+        if (!hasLocation) return@LaunchedEffect
+        val component = map.locationComponent
+        component.renderMode = if (content.tracking == Tracking.DRIVING) RenderMode.GPS else RenderMode.COMPASS
+        when (content.tracking) {
+            Tracking.NONE -> component.cameraMode = CameraMode.NONE
+            Tracking.NORTH -> component.setCameraMode(CameraMode.TRACKING, 600, maxOf(map.cameraPosition.zoom, 15.0), null, 0.0, null)
+            Tracking.DRIVING -> component.setCameraMode(CameraMode.TRACKING_GPS, 600, 17.0, null, 50.0, null)
+        }
+    }
+    DisposableEffect(map, style) {
+        val tracking = object : OnCameraTrackingChangedListener {
+            override fun onCameraTrackingDismissed() = lost()
+            override fun onCameraTrackingChanged(currentMode: Int) = Unit
+        }
+        map.locationComponent.addOnCameraTrackingChangedListener(tracking)
+        onDispose { map.locationComponent.removeOnCameraTrackingChangedListener(tracking) }
+    }
+}
+
+@Composable
+private fun BindLifecycle(view: MapView) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(view, lifecycle) {
+        var started = false
+        var resumed = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> { view.onStart(); started = true }
+                Lifecycle.Event.ON_RESUME -> { view.onResume(); resumed = true }
+                Lifecycle.Event.ON_PAUSE -> { view.onPause(); resumed = false }
+                Lifecycle.Event.ON_STOP -> { view.onStop(); started = false }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (resumed) view.onPause()
+            if (started) view.onStop()
+            view.onDestroy()
+        }
+    }
+}
+
+private const val ROUTES = "app-routes"
+private const val PIN = "app-pin"
+
+private fun Point.geo() = org.maplibre.geojson.Point.fromLngLat(lon, lat)
+
+/** Adds the app's own layers: routes below the names, the pin above everything. */
+private fun prepare(style: Style, dark: Boolean) {
+    style.addSource(GeoJsonSource(ROUTES))
+    style.addSource(GeoJsonSource(PIN))
+    val selected = Expression.get("selected")
+    fun pick(on: String, off: String) = Expression.switchCase(selected, Expression.literal(on), Expression.literal(off))
+    fun width(extra: Float) = P.lineWidth(
+        Expression.interpolate(Expression.exponential(1.5f), Expression.zoom(), Expression.stop(8, 4f + extra), Expression.stop(18, 14f + extra)),
+    )
+    val order = P.lineSortKey(Expression.switchCase(selected, Expression.literal(1f), Expression.literal(0f)))
+    val round = arrayOf(P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND))
+    val outline = LineLayer("$ROUTES-outline", ROUTES)
+        .withProperties(order, P.lineColor(pick(RouteColors.outline(dark), RouteColors.alternative(dark))), width(3f), *round)
+    val line = LineLayer(ROUTES, ROUTES)
+        .withProperties(order, P.lineColor(pick(RouteColors.selected(dark), RouteColors.alternative(dark))), width(0f), *round)
+    val firstLabel = style.layers.firstOrNull { it is org.maplibre.android.style.layers.SymbolLayer }?.id
+    if (firstLabel != null) { style.addLayerBelow(outline, firstLabel); style.addLayerBelow(line, firstLabel) }
+    else { style.addLayer(outline); style.addLayer(line) }
+    style.addLayer(
+        CircleLayer(PIN, PIN).withProperties(
+            P.circleRadius(9f), P.circleColor("#C2410C"), P.circleStrokeColor("#FFFFFF"), P.circleStrokeWidth(3f),
+        ),
+    )
+}

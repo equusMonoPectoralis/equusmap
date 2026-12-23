@@ -1,0 +1,99 @@
+package io.github.equusmap.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import io.github.equusmap.ui.theme.Space
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+enum class SheetHeight { SUMMARY, HALF, FULL }
+
+/**
+ * Bottom sheet with three heights, or a side panel on wide screens.
+ * [onCovered] receives the pixels hidden at the bottom and at the start of the map.
+ */
+@Composable
+fun AppSheet(key: Any, wide: Boolean, initial: SheetHeight, onCovered: (bottom: Int, start: Int) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val density = LocalDensity.current
+    if (wide) {
+        LaunchedEffect(key) { onCovered(0, with(density) { 392.dp.roundToPx() }) }
+        Surface(
+            Modifier.safeDrawingPadding().padding(start = Space.l, top = 88.dp, bottom = Space.l).width(360.dp).fillMaxHeight(),
+            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 3.dp,
+        ) { Column(Modifier.padding(top = Space.l), content = content) }
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val total = constraints.maxHeight.toFloat()
+        val state = remember(key) { AnchoredDraggableState(initial) }
+        val anchors = remember(total) {
+            DraggableAnchors {
+                SheetHeight.FULL at total * 0.1f
+                SheetHeight.HALF at total * 0.5f
+                SheetHeight.SUMMARY at (total - with(density) { 232.dp.toPx() }).coerceAtLeast(total * 0.5f + 1)
+            }
+        }
+        state.updateAnchors(anchors, state.targetValue)
+        LaunchedEffect(state, total) {
+            snapshotFlow { state.settledValue }.collect { value ->
+                // The map keeps some room even when the sheet is full.
+                onCovered((total - anchors.positionOf(value)).coerceAtMost(total * 0.55f).roundToInt(), 0)
+            }
+        }
+        val scope = rememberCoroutineScope()
+        fun step(by: Int) { SheetHeight.entries.getOrNull(state.targetValue.ordinal + by)?.let { scope.launch { state.animateTo(it) } } }
+        Surface(
+            Modifier.offset { IntOffset(0, state.requireOffset().roundToInt()) }.fillMaxWidth()
+                .height(with(density) { (total * 0.9f).toDp() })
+                .anchoredDraggable(state, Orientation.Vertical)
+                .semantics { expand { step(1); true }; collapse { step(-1); true } },
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 3.dp,
+        ) {
+            // Keeps the end of a list reachable at half height.
+            val visible = with(density) { (total - state.requireOffset()).coerceIn(0f, total).toDp() }
+            Column(Modifier.height(visible).navigationBarsPadding()) {
+                Box(
+                    Modifier.padding(vertical = Space.m).size(32.dp, 4.dp).align(Alignment.CenterHorizontally)
+                        .background(MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                )
+                content()
+            }
+        }
+    }
+}

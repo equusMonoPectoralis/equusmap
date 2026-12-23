@@ -1,0 +1,10 @@
+<!-- HTTP is needed for home servers. ServerAddress.kt only accepts it for private
+     addresses, after a warning. User certificates allow a home certificate authority. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

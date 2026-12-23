@@ -1,16 +1,49 @@
 package io.github.equusmap
 
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.material3.Text
-import androidx.compose.ui.res.stringResource
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.equusmap.ui.AppScreen
+import io.github.equusmap.ui.theme.AppTheme
+import io.github.equusmap.ui.theme.isDark
 
 class MainActivity : ComponentActivity() {
+    private val model: MainViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { Text(stringResource(R.string.app_name)) }
+        if (savedInstanceState == null) openLink(intent)
+        setContent {
+            val data by model.data.collectAsStateWithLifecycle()
+            val dark = isDark(data.theme)
+            LaunchedEffect(dark) {
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(bars, bars)
+            }
+            AppTheme(dark) { AppScreen(model, dark) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    override fun onStart() { super.onStart(); model.startLocation() }
+
+    override fun onStop() { super.onStop(); model.stopLocation() }
+
+    private fun openLink(intent: Intent) {
+        if (intent.action == Intent.ACTION_VIEW) intent.data?.let(model::open)
     }
 }

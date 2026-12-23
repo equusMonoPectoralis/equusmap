@@ -1,0 +1,198 @@
+package io.github.equusmap.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.equusmap.Load
+import io.github.equusmap.MainViewModel
+import io.github.equusmap.Panel
+import io.github.equusmap.R
+import io.github.equusmap.SearchFor
+import io.github.equusmap.UiState
+import io.github.equusmap.data.AppData
+import io.github.equusmap.data.Favorite
+import io.github.equusmap.data.FavoriteKind
+import io.github.equusmap.data.Place
+import io.github.equusmap.net.durationSeconds
+import io.github.equusmap.ui.theme.Space
+import java.util.UUID
+import uniffi.ferrostar.ManeuverModifier
+import uniffi.ferrostar.ManeuverType
+import uniffi.ferrostar.RouteStep
+
+@Composable
+fun ColumnScope.PlaceSheet(model: MainViewModel, data: AppData, place: Place) {
+    val saved = data.visibleFavorites.find { it.place.isSameSpot(place) }
+    var saving by rememberSaveable(place.lat, place.lon) { mutableStateOf(false) }
+    Column(Modifier.padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        Text(place.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        if (place.detail.isNotEmpty()) Text(place.detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (saved != null) Text(stringResource(R.string.saved_as, saved.title()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Button({ model.directions(null, place) }) {
+                AppIcon(R.drawable.ic_route, Modifier.size(18.dp)); Text(stringResource(R.string.directions), Modifier.padding(start = Space.s))
+            }
+            if (saved == null) FilledTonalButton({ saving = true }) {
+                AppIcon(R.drawable.ic_star, Modifier.size(18.dp)); Text(stringResource(R.string.save), Modifier.padding(start = Space.s))
+            } else FilledTonalButton({ model.update { it.withoutFavorite(saved.id) } }) { Text(stringResource(R.string.delete)) }
+        }
+    }
+    if (saving) SaveDialog(place, onClose = { saving = false }) { model.save(it); saving = false }
+}
+
+@Composable
+private fun SaveDialog(place: Place, onClose: () -> Unit, onSave: (Favorite) -> Unit) {
+    var kind by rememberSaveable { mutableStateOf(FavoriteKind.OTHER) }
+    var name by rememberSaveable { mutableStateOf(place.name) }
+    var category by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.save_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    for ((k, label) in listOf(
+                        FavoriteKind.HOME to R.string.home, FavoriteKind.WORK to R.string.work,
+                        FavoriteKind.FRIEND to R.string.friend, FavoriteKind.OTHER to R.string.other,
+                    )) FilterChip(kind == k, { kind = k }, { Text(stringResource(label)) })
+                }
+                if (kind == FavoriteKind.FRIEND || kind == FavoriteKind.OTHER) {
+                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.save_name)) }, singleLine = true)
+                }
+                if (kind == FavoriteKind.OTHER) {
+                    OutlinedTextField(category, { category = it }, label = { Text(stringResource(R.string.save_category)) }, singleLine = true)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                val detail = if (name == place.name) place.detail else listOf(place.name, place.detail).filter { it.isNotEmpty() }.joinToString(", ")
+                onSave(Favorite(UUID.randomUUID().toString(), kind, place.copy(name = name.trim(), detail = detail), category.trim()))
+            }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Directions, onLocate: () -> Unit, onStart: () -> Unit) {
+    Row(Modifier.padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            End(R.drawable.ic_locate, R.string.from, panel.from?.name ?: stringResource(R.string.your_position)) { model.openSearch(SearchFor.FROM) }
+            End(R.drawable.ic_place, R.string.to, panel.to?.name ?: stringResource(R.string.search_to)) { model.openSearch(SearchFor.TO) }
+        }
+        IconAction(R.drawable.ic_swap, R.string.swap, onClick = model::swap)
+    }
+    if (state.waitingForPosition) {
+        Message(R.drawable.ic_locate, stringResource(R.string.waiting_position), action = stringResource(R.string.locate), onAction = onLocate)
+        return
+    }
+    when (val routes = panel.routes) {
+        Load.Idle -> Unit
+        Load.Loading -> Row(Modifier.padding(Space.xl), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(24.dp)); Text(stringResource(R.string.computing), Modifier.padding(start = Space.l))
+        }
+        is Load.Failed -> ProblemMessage(routes.problem) { model.computeRoute() }
+        is Load.Ready -> {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                routes.value.forEachIndexed { i, route ->
+                    FilterChip(
+                        i == panel.selected, { model.select(i) }, modifier = Modifier.heightIn(min = 56.dp),
+                        label = {
+                            Column {
+                                Text(stringResource(R.string.route_summary, durationText(route.durationSeconds), distanceText(route.distance)), style = MaterialTheme.typography.titleMedium)
+                                Text(if (i == 0) stringResource(R.string.fastest) else stringResource(R.string.alternative, i), style = MaterialTheme.typography.labelMedium)
+                            }
+                        },
+                    )
+                }
+            }
+            if (panel.from == null) Button({ onStart() }, Modifier.padding(horizontal = Space.l).fillMaxWidth().heightIn(min = 56.dp)) {
+                AppIcon(R.drawable.ic_turn_straight); Text(stringResource(R.string.start), Modifier.padding(start = Space.s), style = MaterialTheme.typography.titleMedium)
+            }
+            HorizontalDivider(Modifier.padding(top = Space.m))
+            val steps = routes.value.getOrNull(panel.selected)?.steps.orEmpty()
+            LazyColumn(Modifier.weight(1f)) {
+                itemsIndexed(steps) { i, step ->
+                    ListItem(
+                        headlineContent = { Text(step.instruction) },
+                        supportingContent = { if (step.distance > 0) Text(distanceText(step.distance)) },
+                        leadingContent = { AppIcon(if (i == 0) R.drawable.ic_turn_straight else steps[i - 1].nextManeuverIcon()) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun End(@DrawableRes icon: Int, label: Int, text: String, onClick: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
+        Row(
+            Modifier.clickable(onClickLabel = stringResource(label), onClick = onClick).fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(icon, Modifier.size(20.dp), stringResource(label))
+            Text(text, Modifier.padding(start = Space.m), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The visual instruction of a step announces the manoeuvre at its end, so the one that starts the next step. */
+private fun RouteStep.nextManeuverIcon(): Int =
+    visualInstructions.firstOrNull()?.primaryContent?.let { maneuverIcon(it.maneuverType, it.maneuverModifier) } ?: R.drawable.ic_arrive
+
+@DrawableRes
+fun maneuverIcon(type: ManeuverType?, modifier: ManeuverModifier?): Int = when {
+    type == ManeuverType.ARRIVE -> R.drawable.ic_arrive
+    type == ManeuverType.ROUNDABOUT || type == ManeuverType.ROTARY -> R.drawable.ic_turn_roundabout
+    else -> when (modifier) {
+        ManeuverModifier.LEFT -> R.drawable.ic_turn_left
+        ManeuverModifier.RIGHT -> R.drawable.ic_turn_right
+        ManeuverModifier.SLIGHT_LEFT -> R.drawable.ic_turn_slight_left
+        ManeuverModifier.SLIGHT_RIGHT -> R.drawable.ic_turn_slight_right
+        ManeuverModifier.SHARP_LEFT -> R.drawable.ic_turn_sharp_left
+        ManeuverModifier.SHARP_RIGHT -> R.drawable.ic_turn_sharp_right
+        ManeuverModifier.U_TURN -> R.drawable.ic_turn_uturn
+        else -> R.drawable.ic_turn_straight
+    }
+}

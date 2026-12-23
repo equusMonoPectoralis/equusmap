@@ -1,0 +1,270 @@
+package io.github.equusmap
+
+import android.app.Application
+import android.location.Location
+import android.net.Uri
+import android.os.Build
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.equusmap.data.AppData
+import io.github.equusmap.data.Favorite
+import io.github.equusmap.data.Place
+import io.github.equusmap.data.SecretBox
+import io.github.equusmap.map.PhoneLocation
+import io.github.equusmap.net.Point
+import io.github.equusmap.net.Problem
+import io.github.equusmap.net.Region
+import io.github.equusmap.net.ServerClient
+import io.github.equusmap.net.ServerException
+import io.github.equusmap.net.PairLink
+import io.github.equusmap.net.parsePairLink
+import io.github.equusmap.net.routes
+import java.util.Locale
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.maplibre.android.module.http.HttpRequestUtil
+import uniffi.ferrostar.Route
+
+sealed interface Load<out T> {
+    data object Idle : Load<Nothing>
+    data object Loading : Load<Nothing>
+    data class Ready<T>(val value: T) : Load<T>
+    data class Failed(val problem: Problem) : Load<Nothing>
+}
+
+/** Which field a search result fills. */
+enum class SearchFor { EXPLORE, FROM, TO }
+
+sealed interface Panel {
+    data object None : Panel
+    data class Spot(val place: Place) : Panel
+
+    /** [from] is null for the current position. */
+    data class Directions(val from: Place?, val to: Place?, val routes: Load<List<Route>> = Load.Idle, val selected: Int = 0) : Panel
+}
+
+data class UiState(
+    val connecting: Load<Unit> = Load.Idle,
+    val pairLink: PairLink? = null,
+    val region: Load<Region> = Load.Idle,
+    val search: SearchFor? = null,
+    val query: String = "",
+    val results: Load<List<Place>> = Load.Idle,
+    val panel: Panel = Panel.None,
+    val following: Boolean = false,
+    val waitingForPosition: Boolean = false,
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = (app as EquusApp).store
+    val data: StateFlow<AppData> = store.data
+    private val ui = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = ui.asStateFlow()
+    val phone = PhoneLocation(app)
+    val navigator = (app as EquusApp).navigator
+    private val here = MutableStateFlow<Location?>(null)
+    val position: StateFlow<Location?> = here.asStateFlow()
+
+    var client: ServerClient? = null
+        private set
+    private var searchJob: Job? = null
+    private var routeJob: Job? = null
+    private var locationJob: Job? = null
+    private val language get() = Locale.getDefault().language.takeIf { it.length == 2 } ?: "en"
+
+    /** Centre of the visible map: results nearby come first. */
+    var mapCentre: Point? = null
+
+    init {
+        useSavedServer()
+        // Open the map where the user is, when that is already allowed.
+        if (phone.allowed && phone.enabled) follow(true)
+    }
+
+    private fun useSavedServer() {
+        val saved = data.value
+        val base = saved.server?.toHttpUrlOrNull()
+        val token = saved.sealedToken?.let(SecretBox::open)
+        client = if (base != null && token != null) ServerClient(base, token) else null
+        client?.let { c ->
+            HttpRequestUtil.setOkHttpClient(c.http)
+            loadRegion()
+        } ?: if (saved.sealedToken != null) store.update { it.copy(sealedToken = null) } else Unit
+    }
+
+    fun loadRegion() = run({ load -> ui.update { it.copy(region = load) } }) { it.region() }
+
+    private fun <T> run(show: (Load<T>) -> Unit, work: suspend (ServerClient) -> T): Job = viewModelScope.launch {
+        val c = client ?: return@launch
+        show(Load.Loading)
+        try {
+            show(Load.Ready(work(c)))
+        } catch (e: ServerException) {
+            show(Load.Failed(e.problem))
+            if (e.problem == Problem.SIGNED_OUT) forgetServer()
+        }
+    }
+
+    // Connection
+
+    fun connect(address: HttpUrl, code: String) = viewModelScope.launch {
+        ui.update { it.copy(connecting = Load.Loading) }
+        try {
+            val visitor = ServerClient(address, null)
+            visitor.health()
+            val token = visitor.pair(code.trim(), "${Build.MANUFACTURER} ${Build.MODEL}".take(100))
+            store.update { it.copy(server = address.toString(), sealedToken = SecretBox.seal(token), syncRev = 0) }
+            ui.value = UiState()
+            useSavedServer()
+        } catch (e: ServerException) {
+            ui.update { it.copy(connecting = Load.Failed(e.problem)) }
+        }
+    }
+
+    fun forgetServer() {
+        navigator.stop()
+        client = null
+        HttpRequestUtil.setOkHttpClient { throw IllegalStateException("No server configured") }
+        store.update { it.copy(sealedToken = null) }
+        ui.update { UiState(connecting = it.region.let { r -> if (r is Load.Failed) r else Load.Idle }) }
+    }
+
+    /** Revokes the token on the server when it can be reached, then forgets it. */
+    fun disconnect() = viewModelScope.launch {
+        val c = client
+        forgetServer()
+        ui.value = UiState()
+        if (c != null) try { c.revokeThisDevice() } catch (_: ServerException) { /* revoke from the server instead */ }
+    }
+
+    fun update(change: (AppData) -> AppData) = store.update(change)
+
+    // Position
+
+    fun startLocation() {
+        if (locationJob?.isActive == true || !phone.allowed) return
+        here.value = here.value ?: phone.last()
+        locationJob = viewModelScope.launch {
+            phone.updates().collect { fix ->
+                here.value = fix
+                if (state.value.waitingForPosition) computeRoute()
+            }
+        }
+    }
+
+    fun stopLocation() { locationJob?.cancel(); locationJob = null }
+
+    fun follow(on: Boolean) = ui.update { it.copy(following = on) }
+
+    // Search
+
+    fun openSearch(target: SearchFor) = ui.update { it.copy(search = target, query = "", results = Load.Idle) }
+
+    fun closeSearch() { searchJob?.cancel(); ui.update { it.copy(search = null) } }
+
+    fun type(text: String) {
+        ui.update { it.copy(query = text, results = if (text.isBlank()) Load.Idle else it.results) }
+        searchJob?.cancel()
+        if (text.isBlank()) return
+        searchJob = viewModelScope.launch {
+            delay(TYPING_PAUSE_MILLIS)
+            // Keep the previous results on screen while the next ones load.
+            run<List<Place>>({ load -> ui.update { if (load == Load.Loading && it.results is Load.Ready) it else it.copy(results = load) } }) {
+                it.search(text.trim(), mapCentre?.let { p -> p.lat to p.lon }, language)
+            }.join()
+        }
+    }
+
+    /** [place] is null for the current position. */
+    fun pick(place: Place?) {
+        val target = state.value.search ?: SearchFor.EXPLORE
+        searchJob?.cancel()
+        if (place != null) store.update { it.withRecent(place) }
+        val old = state.value.panel as? Panel.Directions
+        ui.update { it.copy(search = null, following = false) }
+        when (target) {
+            SearchFor.EXPLORE -> if (place != null) show(Panel.Spot(place))
+            SearchFor.FROM -> directions(place, old?.to)
+            SearchFor.TO -> directions(old?.from, place)
+        }
+    }
+
+    fun show(panel: Panel) {
+        routeJob?.cancel()
+        ui.update { it.copy(panel = panel, waitingForPosition = false) }
+    }
+
+    fun longPress(at: Point) {
+        val pin = Place(getApplication<Application>().getString(R.string.dropped_pin), "%.5f, %.5f".format(Locale.ROOT, at.lat, at.lon), at.lat, at.lon)
+        show(Panel.Spot(pin))
+        viewModelScope.launch {
+            val near = try { client?.reverse(at.lat, at.lon, language) } catch (_: ServerException) { null } ?: return@launch
+            // The point stays where the finger was; only its name is completed.
+            ui.update {
+                if (it.panel == Panel.Spot(pin)) it.copy(panel = Panel.Spot(near.copy(lat = at.lat, lon = at.lon))) else it
+            }
+        }
+    }
+
+    // Routes
+
+    fun directions(from: Place?, to: Place?) {
+        show(Panel.Directions(from, to))
+        if (to == null) openSearch(SearchFor.TO) else computeRoute()
+    }
+
+    fun swap() {
+        val p = state.value.panel as? Panel.Directions ?: return
+        val start = p.from ?: here.value?.let {
+            Place(getApplication<Application>().getString(R.string.your_position), "", it.latitude, it.longitude)
+        }
+        directions(p.to, start)
+    }
+
+    fun select(index: Int) = ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(selected = index)) } ?: s }
+
+    fun computeRoute() {
+        val p = state.value.panel as? Panel.Directions ?: return
+        val to = p.to ?: return
+        val from = p.from?.let { Point(it.lat, it.lon) } ?: here.value?.let { Point(it.latitude, it.longitude) }
+        routeJob?.cancel()
+        ui.update { it.copy(waitingForPosition = from == null) }
+        if (from == null) return
+        routeJob = run<List<Route>>({ load ->
+            ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(routes = load, selected = 0)) } ?: s }
+        }) { it.routes(from, Point(to.lat, to.lon), language) }
+    }
+
+    fun navigate() {
+        val p = state.value.panel as? Panel.Directions ?: return
+        val route = (p.routes as? Load.Ready)?.value?.getOrNull(p.selected) ?: return
+        navigator.start(client ?: return, route, p.to ?: return)
+        show(Panel.None)
+        follow(true)
+    }
+
+    fun save(favorite: Favorite) = store.update { it.withFavorite(favorite) }
+
+    // Links from other apps
+
+    fun open(uri: Uri) {
+        val text = uri.toString()
+        parsePairLink(text)?.let { link -> ui.update { it.copy(pairLink = link) }; return }
+        when (val link = parseGeo(text)) {
+            is GeoLink.Spot -> if (link.label == null) longPress(link.point) else show(Panel.Spot(Place(link.label, "", link.point.lat, link.point.lon)))
+            is GeoLink.Search -> { openSearch(SearchFor.EXPLORE); type(link.query) }
+            null -> Unit
+        }
+    }
+
+    fun pairLinkShown() = ui.update { it.copy(pairLink = null) }
+
+    private companion object { const val TYPING_PAUSE_MILLIS = 250L }
+}

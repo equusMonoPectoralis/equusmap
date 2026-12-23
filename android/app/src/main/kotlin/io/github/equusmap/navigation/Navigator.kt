@@ -1,0 +1,180 @@
+package io.github.equusmap.navigation
+
+import android.content.Context
+import android.content.Intent
+import android.location.Location
+import android.net.ConnectivityManager
+import android.os.SystemClock
+import com.stadiamaps.ferrostar.core.CorrectiveAction
+import com.stadiamaps.ferrostar.core.CustomRouteProvider
+import com.stadiamaps.ferrostar.core.FerrostarCore
+import com.stadiamaps.ferrostar.core.NavigationState
+import com.stadiamaps.ferrostar.core.RouteDeviationHandler
+import com.stadiamaps.ferrostar.core.http.OkHttpClientProvider
+import com.stadiamaps.ferrostar.core.location.NavigationLocationProviding
+import com.stadiamaps.ferrostar.core.location.toAndroidLocation
+import io.github.equusmap.R
+import io.github.equusmap.data.AppStore
+import io.github.equusmap.data.Place
+import io.github.equusmap.map.PhoneLocation
+import io.github.equusmap.net.Point
+import io.github.equusmap.net.ServerClient
+import io.github.equusmap.net.ServerException
+import io.github.equusmap.net.durationSeconds
+import io.github.equusmap.net.routes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import uniffi.ferrostar.CourseFiltering
+import uniffi.ferrostar.NavigationControllerConfig
+import uniffi.ferrostar.Route
+import uniffi.ferrostar.RouteDeviationTracking
+import uniffi.ferrostar.TripState
+import uniffi.ferrostar.VisualInstruction
+import uniffi.ferrostar.WaypointAdvanceMode
+import uniffi.ferrostar.stepAdvanceDistanceEntryAndSnappedExit
+import uniffi.ferrostar.stepAdvanceDistanceToEndOfStep
+
+data class Guidance(
+    val destination: Place,
+    val line: List<Point>,
+    val status: RouteStatus = RouteStatus.ON_ROUTE,
+    val computing: Boolean = false,
+    val instruction: VisualInstruction? = null,
+    val metersToManeuver: Double = 0.0,
+    val metersLeft: Double,
+    val secondsLeft: Double,
+    val location: Location? = null,
+    val arrived: Boolean = false,
+)
+
+/**
+ * One navigation at a time. It belongs to the application, not to a screen, so
+ * it goes on with the screen off; [NavigationService] keeps the process alive.
+ */
+class Navigator(private val context: Context, private val store: AppStore, private val rerouting: RerouteConfig = RerouteConfig()) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val phone = PhoneLocation(context)
+    private val guidance = MutableStateFlow<Guidance?>(null)
+    val state: StateFlow<Guidance?> = guidance.asStateFlow()
+    private val language = context.getString(R.string.guidance_language)
+    var voice: VoiceGuide? = null
+        private set
+    private var core: FerrostarCore? = null
+    private var monitor = RerouteMonitor(rerouting)
+    private var lastFix: Any? = null
+    private var lastAttemptFailed = false
+
+    fun start(client: ServerClient, route: Route, destination: Place) {
+        stop()
+        val guide = VoiceGuide(context, language, store.data.value.muted).also { it.start(); voice = it }
+        monitor = RerouteMonitor(rerouting)
+        val engine = FerrostarCore(
+            // Rerouting is decided by RerouteMonitor; the engine never asks for a route.
+            CustomRouteProvider { _, _ -> throw UnsupportedOperationException() },
+            OkHttpClientProvider(client.http),
+            GpsProvider(phone),
+            config(),
+            null,
+        )
+        engine.deviationHandler = RouteDeviationHandler { _, _, _ -> CorrectiveAction.DoNothing }
+        engine.spokenInstructionObserver = guide
+        core = engine
+        guidance.value = Guidance(destination, route.line(), metersLeft = route.distance, secondsLeft = route.durationSeconds)
+        engine.startNavigation(route, config())
+        context.startForegroundService(Intent(context, NavigationService::class.java))
+        scope.launch { engine.state.collect { onState(client, engine, it) } }
+    }
+
+    fun stop() {
+        scope.coroutineContext.cancelChildren()
+        core?.stopNavigation()
+        core = null
+        voice?.shutdown()
+        voice = null
+        lastFix = null
+        lastAttemptFailed = false
+        guidance.value = null
+        context.stopService(Intent(context, NavigationService::class.java))
+    }
+
+    fun mute(on: Boolean) {
+        voice?.setMuted(on)
+        store.update { it.copy(muted = on) }
+    }
+
+    private fun onState(client: ServerClient, engine: FerrostarCore, state: NavigationState) {
+        when (val trip = state.tripState) {
+            is TripState.Navigating -> {
+                guidance.update {
+                    it?.copy(
+                        instruction = trip.visualInstruction ?: it.instruction,
+                        metersToManeuver = trip.progress.distanceToNextManeuver,
+                        metersLeft = trip.progress.distanceRemaining,
+                        secondsLeft = trip.progress.durationRemaining,
+                    )
+                }
+                if (trip.userLocation.timestamp != lastFix) {
+                    lastFix = trip.userLocation.timestamp
+                    checkRoute(client, engine, trip)
+                }
+            }
+            is TripState.Complete -> guidance.update { it?.copy(arrived = true, metersLeft = 0.0, secondsLeft = 0.0) }
+            is TripState.Idle -> Unit
+        }
+    }
+
+    private fun checkRoute(client: ServerClient, engine: FerrostarCore, trip: TripState.Navigating) {
+        val current = guidance.value ?: return
+        val raw = trip.userLocation
+        val at = Point(raw.coordinates.lat, raw.coordinates.lng)
+        val decision = monitor.onPosition(distanceToLine(at, current.line), raw.horizontalAccuracy, SystemClock.elapsedRealtime(), online())
+        // Away from the route, the map must show where the phone really is.
+        val shown = if (decision.status == RouteStatus.ON_ROUTE) trip.snappedUserLocation else raw
+        if (decision.status == RouteStatus.ON_ROUTE) lastAttemptFailed = false
+        val status = if (decision.status == RouteStatus.OFF_ROUTE && lastAttemptFailed) RouteStatus.OFF_ROUTE_OFFLINE else decision.status
+        guidance.update { it?.copy(status = status, location = shown.toAndroidLocation()) }
+        if (!decision.reroute) return
+        guidance.update { it?.copy(computing = true) }
+        scope.launch {
+            try {
+                val heading = raw.courseOverGround?.degrees?.toDouble()
+                val to = Point(current.destination.lat, current.destination.lon)
+                val route = client.routes(at, to, language, alternatives = 0, heading = heading).first()
+                engine.replaceRoute(route, config())
+                monitor.onRouteReplaced()
+                lastAttemptFailed = false
+                guidance.update { it?.copy(line = route.line(), status = RouteStatus.ON_ROUTE, computing = false) }
+            } catch (_: ServerException) {
+                monitor.onRerouteFailed()
+                lastAttemptFailed = true
+                guidance.update { it?.copy(status = RouteStatus.OFF_ROUTE_OFFLINE, computing = false) }
+            }
+        }
+    }
+
+    /** A home server may be reachable without Internet, so any network counts. */
+    private fun online() = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+
+    private fun config() = NavigationControllerConfig(
+        WaypointAdvanceMode.WaypointWithinRange(100.0),
+        stepAdvanceDistanceEntryAndSnappedExit(30u, 5u, 32u),
+        stepAdvanceDistanceToEndOfStep(30u, 32u),
+        RouteDeviationTracking.None,
+        CourseFiltering.SNAP_TO_ROUTE,
+    )
+
+    private fun Route.line() = geometry.map { Point(it.lat, it.lng) }
+}
+
+private class GpsProvider(private val phone: PhoneLocation) : NavigationLocationProviding {
+    override suspend fun lastLocation(): Location? = phone.last()
+    override fun locationUpdates(intervalMillis: Long): Flow<Location> = phone.updates(intervalMillis)
+}
