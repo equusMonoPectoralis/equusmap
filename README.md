@@ -1,0 +1,76 @@
+<p align="center"><img src="docs/images/logo.svg" alt="" width="120"></p>
+<h1 align="center">equusMap</h1>
+<p align="center">Maps and navigation for Android, with a server you run yourself.</p>
+<p align="center">
+<a href="https://github.com/equusMonoPectoralis/equusmap/actions/workflows/ci.yml"><img src="https://github.com/equusMonoPectoralis/equusmap/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-1F6A52" alt="Licence GPL-3.0"></a>
+</p>
+
+> **Young project.** Version 0.1 is not released yet: there is no Docker image or APK to download, so you build them. Do not rely on it as your only way to find your route.
+
+| Map | Place | Route | Navigation | Night |
+|---|---|---|---|---|
+| ![Map](docs/images/map.webp) | ![Place](docs/images/place.webp) | ![Route](docs/images/route.webp) | ![Navigation](docs/images/navigation.webp) | ![Night navigation](docs/images/navigation-dark.webp) |
+
+Your phone talks to your server and to nothing else. No Google Play Services, no account, no key, no telemetry.
+
+## Start a server
+
+You need Docker with Compose and a 64-bit x86 machine. These commands set up Monaco, the smallest region:
+
+```sh
+git clone https://github.com/equusMonoPectoralis/equusmap.git && cd equusmap/server
+docker build -t equusmonopectoralis/equusmap-server:latest .
+cp example.env .env
+docker compose up -d
+docker compose exec api equusmap pair
+```
+
+The last command shows a QR code and a pairing code for the app. Follow the preparation with `docker compose logs -f prepare`; it downloads 1.6 GB of addresses, even for Monaco.
+
+Then read the [server guide](docs/server.md): your region, HTTPS, Nginx, SWAG, Traefik, updates, backups.
+
+## Build the app
+
+You need JDK 25 and the Android SDK (platform 37.1).
+
+```sh
+cd android && ./gradlew assembleDebug
+```
+
+The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](docs/app.md).
+
+## Features
+
+| | 0.1 | Later |
+|---|---|---|
+| Vector map, light and dark | yes | |
+| Address and place search | yes | |
+| Car routes, alternatives, guidance with voice | yes | walking, cycling, stops (0.3) |
+| New route only after 8 s more than 40 m away | yes | |
+| Saved places, optional sync, export and import | yes | |
+| Trip history, off by default | yes | |
+| Offline areas | | 0.2 |
+| French | | 0.3 |
+| Restaurants, fuel and charging along the way | | 0.4 |
+| Public transport | | 0.5 |
+
+## How it works
+
+```mermaid
+flowchart LR
+  App[Android app] -->|HTTPS| Proxy[Your reverse proxy] -->|one port| API[equusMap API]
+  API --> Map[(Map file)]
+  API --> Photon[Photon: search]
+  API --> Valhalla[Valhalla: routes]
+```
+
+More in [Architecture](docs/ARCHITECTURE.md), the [API description](docs/openapi.yaml) and the [decisions](docs/adr).
+
+## Contribute
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report a vulnerability as explained in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[GPL-3.0](LICENSE). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Other components: [NOTICE](NOTICE).

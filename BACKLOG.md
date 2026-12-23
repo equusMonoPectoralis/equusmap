@@ -10,20 +10,20 @@ Status: to do, in progress, done, blocked. "Done" means built and tested; the ev
 | S2 | Favorites sync | Revisions, conflict detection | An outdated phone never overwrites a newer change | feature/server | done |
 | S3 | Trip history | Off by default, erase | 403 unless `HISTORY_ENABLED=true` | feature/server | done |
 | S4 | Search and routing | Photon and Valhalla behind the API | Results for Monaco; no query in the logs | feature/server | done |
-| S5 | Map | Planetiler, PMTiles, light and dark styles, fonts | A client draws the map from this server only | feature/server | in progress |
+| S5 | Map | Planetiler, PMTiles, light and dark styles, fonts | A client draws the map from this server only | feature/server | done |
 | S6 | Region preparation | Download with resume, address filter, skip when current | `docker compose up -d` in an empty folder | feature/server | done |
-| S7 | Île-de-France | Measure memory, disk, time | Figures in the documentation | feature/server | to do |
-| S8 | Continuous integration | Lint, tests, image, Monaco start, secret scan | Green on GitHub | feature/ci | in progress |
-| A1 | App skeleton | Modules, design tokens, themes, icon | Builds and starts on API 29 and 36 | feature/android-base | in progress |
-| A2 | Connection | QR code, manual entry, HTTP warning, encrypted token | Pairs with a real server; clear errors | feature/android-pairing | to do |
-| A3 | Map and position | Layers, compass, follow mode, long press, `geo:` | Works without Google Play Services | feature/android-map | to do |
-| A4 | Search and favorites | Suggestions, recents, home, work, categories, export | Works offline for saved places | feature/android-search | to do |
-| A5 | Routes | Two fields, swap, alternatives, manoeuvres | Matches the server answer | feature/android-route | to do |
-| A6 | Navigation | Guidance, voice, foreground service, screen off | Simulated drive reaches the arrival | feature/android-navigation | to do |
-| A7 | Timed rerouting | 40 m, 8 s, 15 s, network loss | Every case has a unit test | feature/android-navigation | in progress |
-| A8 | Privacy | History options, erase phone and server | No request to another host during a session | feature/android-privacy | to do |
-| A9 | Quality | TalkBack, large fonts, tablets, start time, battery | Measured on real phones | feature/android-quality | to do |
-| D1 | Documentation | README, site, Docker Hub page | Every command tested | feature/docs | to do |
+| S7 | Île-de-France | Measure memory, disk, time | Figures in the documentation | feature/server | done |
+| S8 | Continuous integration | Lint, tests, image, Monaco start, secret scan | Green on GitHub | feature/ci | done |
+| A1 | App skeleton | Modules, design tokens, themes, icon | Builds and starts on API 29 and 36 | feature/android-base | done |
+| A2 | Connection | QR code, manual entry, HTTP warning, encrypted token | Pairs with a real server; clear errors | feature/android-pairing | done |
+| A3 | Map and position | Layers, compass, follow mode, long press, `geo:` | Works without Google Play Services | feature/android-map | done |
+| A4 | Search and favorites | Suggestions, recents, home, work, categories, export | Works offline for saved places | feature/android-search | done |
+| A5 | Routes | Two fields, swap, alternatives, manoeuvres | Matches the server answer | feature/android-route | done |
+| A6 | Navigation | Guidance, voice, foreground service, screen off | Simulated drive reaches the arrival | feature/android-navigation | done |
+| A7 | Timed rerouting | 40 m, 8 s, 15 s, network loss | Every case has a unit test | feature/android-navigation | done |
+| A8 | Privacy | History options, erase phone and server | No request to another host during a session | feature/android-privacy | done |
+| A9 | Quality | TalkBack, large fonts, tablets, start time, battery | Measured on real phones | feature/android-quality | in progress |
+| D1 | Documentation | README, site, Docker Hub page | Every command tested | feature/docs | in progress |
 
 ## Later
 

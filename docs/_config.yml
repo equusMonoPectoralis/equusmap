@@ -1,0 +1,4 @@
+title: equusMap
+description: Maps and navigation with a server you run yourself
+theme: jekyll-theme-primer
+plugins: [jekyll-relative-links]

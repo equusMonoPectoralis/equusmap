@@ -73,7 +73,7 @@ services:
     image: caddy:2.11.9-alpine
     profiles: [https]
     restart: unless-stopped
-    command: ["caddy", "reverse-proxy", "--from", "${CADDY_DOMAIN:-localhost}", "--to", "api:8080"]
+    command: caddy reverse-proxy --from ${CADDY_DOMAIN:-localhost} --to api:8080 ${CADDY_FLAGS:-}
     ports: ["80:80", "443:443"]
     volumes: ["caddy:/data"]
 

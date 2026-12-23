@@ -2,10 +2,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -35,7 +37,8 @@ const usage = `equusmap - self-hosted maps and navigation
   pair [--user NAME]    show a single-use QR code to connect a phone
   devices               list connected devices
   revoke ID             disconnect a device
-  backup FILE           save users, devices, favorites and trips
+  backup                write users, devices, favorites and trips to stdout
+  restore               replace them with a backup read from stdin; stop the API first
   healthcheck URL       exit with an error unless URL answers 200
   version
 `
@@ -82,12 +85,9 @@ func run(ctx context.Context, cmd string, args []string) error {
 			return s.Revoke(0, args[0])
 		})
 	case "backup":
-		return withStore(func(s *store.Store) error {
-			if len(args) != 1 {
-				return errors.New("usage: equusmap backup FILE")
-			}
-			return s.Backup(args[0])
-		})
+		return backup(os.Stdout)
+	case "restore":
+		return restore(os.Stdin)
 	case "healthcheck":
 		return healthcheck(ctx, args)
 	case "version":
@@ -122,6 +122,72 @@ func withStore(f func(*store.Store) error) error {
 	}
 	defer s.Close()
 	return f(s)
+}
+
+func backup(w io.Writer) error {
+	dir, err := os.MkdirTemp(dataDir(), "backup-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "backup.db")
+	if err := withStore(func(s *store.Store) error { return s.Backup(file) }); err != nil {
+		return err
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = io.Copy(w, f)
+	return err
+}
+
+// restore checks the backup before it touches the current database, which stays
+// next to the new one as equusmap.db.old.
+func restore(r io.Reader) error {
+	dir := filepath.Join(dataDir(), "db")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	current := filepath.Join(dir, "equusmap.db")
+	next := filepath.Join(dir, "restore.db")
+	defer os.Remove(next)
+	f, err := os.OpenFile(next, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	head := make([]byte, 16)
+	if _, err := io.ReadFull(r, head); err != nil || string(head) != "SQLite format 3\x00" {
+		f.Close()
+		return errors.New("this is not an equusMap backup")
+	}
+	_, err = io.Copy(f, io.MultiReader(bytes.NewReader(head), r))
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	s, err := store.Open(next)
+	if err != nil {
+		return fmt.Errorf("unusable backup: %w", err)
+	}
+	if err := s.Close(); err != nil {
+		return err
+	}
+	// Folds the journal of the current database into its file before moving it.
+	if err := withStore(func(*store.Store) error { return nil }); err != nil {
+		return err
+	}
+	if err := os.Rename(current, current+".old"); err != nil {
+		return err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		os.Remove(current + suffix)
+	}
+	if err := os.Rename(next, current); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "Restored. The previous database is kept as equusmap.db.old.")
+	return nil
 }
 
 func serve(ctx context.Context) error {

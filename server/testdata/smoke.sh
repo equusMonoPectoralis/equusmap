@@ -67,8 +67,12 @@ has "route" "$(get "$url/api/v1/route" -d '{"locations":[{"lat":43.731234,"lon":
 has "favorites" "$(get "$url/api/v1/favorites/sync" -d '{"since":0,"changes":[{"id":"home","data":{"name":"Home"}}]}')" '"rev":1'
 has "history off" "$(get "$url/api/v1/trips")" history_disabled
 
-compose exec -T api equusmap backup /data/db/backup.db
-echo "ok: backup"
+compose exec -T api equusmap backup > "$dir/backup.db"
+compose stop api >/dev/null 2>&1
+compose run --rm -T api restore < "$dir/backup.db" 2>/dev/null
+compose start api >/dev/null 2>&1
+for _ in $(seq 30); do curl -s "$url/api/v1/health" >/dev/null && break; sleep 1; done
+has "backup and restore" "$(curl -s -H "Authorization: Bearer $token" "$url/api/v1/devices")" '"name":"smoke"'
 if compose logs 2>&1 | grep -iE "costa|43\.7396|43\.7312|$token|$code"; then fail "private data in the logs"; fi
 echo "ok: private logs"
 

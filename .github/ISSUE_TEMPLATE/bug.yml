@@ -1,0 +1,21 @@
+name: Bug
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes: {value: "Remove addresses, positions and tokens before you post."}
+  - type: textarea
+    id: what
+    attributes: {label: "What happened, and what did you expect?"}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: Steps to see it}
+    validations: {required: true}
+  - type: input
+    id: versions
+    attributes: {label: "App version, server version, phone and Android version"}
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes: {label: "Logs (docker compose logs --tail 50)", render: text}

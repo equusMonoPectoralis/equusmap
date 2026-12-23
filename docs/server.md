@@ -1,0 +1,157 @@
+# Server guide
+
+## Needs
+
+| Region | Disk | Memory while preparing | Memory at rest | Preparation |
+|---|---|---|---|---|
+| Monaco | 0.9 GB of data | 2 GB allowed by default | about 0.45 GB | about 3 min + download |
+| Île-de-France | 2.7 GB of data, more while preparing | 4.5 GB for `prepare`, 1.6 GB for `valhalla` | about 0.65 GB | about 4 min + download |
+
+Add 1.1 GB for the images. Measured on a Ryzen 9 5900X with, for Île-de-France, `PREPARE_MEMORY=4g` and `ROUTING_THREADS=8`. A small server takes longer. The address download (1.6 GB, about 17 minutes from its public source) is not counted. France as a whole has not been measured.
+
+The image is built for x86-64 and ARM64; ARM64 has not been tested yet.
+
+## Install
+
+Put `docker-compose.yml` and `example.env` in a folder, rename the second one `.env`, edit it, then:
+
+```sh
+docker compose up -d
+docker compose logs -f prepare
+```
+
+`all data is ready` ends the preparation. An interrupted download resumes, and a restart does not rebuild anything.
+
+## Settings
+
+Everything is in `.env`. After a change: `docker compose up -d`.
+
+| Setting | Meaning |
+|---|---|
+| `PUBLIC_URL` | Address the phone uses. Written in the QR code |
+| `EQUUSMAP_PORT`, `EQUUSMAP_BIND` | The only port opened. Use `127.0.0.1` if your proxy runs on the same machine |
+| `REGION` | `monaco`, `ile-de-france`, `france` or `custom` |
+| `REGION_PBF_URL`, `REGION_ADDRESSES_URL`, `REGION_OUTLINE_URL` | For `custom`: OpenStreetMap extract (.osm.pbf), [Photon dump](https://download1.graphhopper.com/public/) of the country (.jsonl.zst), Geofabrik outline (.poly) |
+| `SEARCH_LANGUAGES` | Languages of place names |
+| `PREPARE_MEMORY`, `PHOTON_MEMORY`, `ROUTING_THREADS` | Memory and processors |
+| `HISTORY_ENABLED` | Accept the trips of phones that opted in. Off by default |
+| `LOG_LEVEL` | `debug`, `info`, `warn` or `error` |
+| `EQUUSMAP_VERSION` | Pin a version to choose when you update |
+
+## Connect a phone
+
+```sh
+docker compose exec api equusmap pair
+```
+
+In the app, type the address and the code, or scan the QR code. A code works once and expires after 10 minutes. `pair --user NAME` creates a separate person, with separate places and trips.
+
+```sh
+docker compose exec api equusmap devices
+docker compose exec api equusmap revoke ID
+```
+
+## Reach it from outside
+
+Use HTTPS or a VPN. The app refuses plain HTTP to a public address. The server uses one HTTP port and no WebSocket, so any reverse proxy works. Set `PUBLIC_URL=https://maps.example.com`.
+
+### Nginx or SWAG
+
+With SWAG, save this in `nginx/proxy-confs/equusmap.subdomain.conf` and add your usual `ssl` lines. Replace the address by the one of your server.
+
+```nginx
+server {
+    listen 80;
+    server_name maps.example.com;
+    location / {
+        proxy_pass http://192.168.1.20:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+    }
+}
+```
+
+Proxies write their own access logs, which hold search texts and positions. Add `access_log off;` in this block to keep them out.
+
+### Traefik
+
+A file read by the file provider:
+
+```yaml
+http:
+  routers:
+    equusmap:
+      rule: Host(`maps.example.com`)
+      service: equusmap
+  services:
+    equusmap:
+      loadBalancer:
+        servers:
+          - url: http://192.168.1.20:8080
+```
+
+Add your usual `entryPoints` and `tls` lines.
+
+### No proxy yet
+
+Caddy is included and gets the certificate itself. Ports 80 and 443 must reach this machine. In `.env`: `CADDY_DOMAIN=maps.example.com`, then:
+
+```sh
+docker compose --profile https up -d
+```
+
+For a name that exists only at home, also set `CADDY_FLAGS=--internal-certs`, then install this certificate on the phone (Settings, "CA certificate"):
+
+```sh
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt equusmap-ca.crt
+```
+
+### WireGuard
+
+Any WireGuard server works: give the phone access to the private address of this machine and type it in the app, for example `192.168.1.20:8080`. The app asks you to confirm, because HTTP is not encrypted outside the tunnel.
+
+## Update
+
+```sh
+docker compose exec -T api equusmap backup > equusmap-backup.db
+docker compose pull
+docker compose up -d
+```
+
+To go back, set the previous `EQUUSMAP_VERSION` in `.env`, run `docker compose up -d`, and restore the backup if the app reports errors.
+
+Newer map data, whenever you like:
+
+```sh
+docker compose run --rm prepare prepare --update
+```
+
+## Back up and restore
+
+The backup holds people, phones, saved places and trips. Keep it private. Map data can always be rebuilt.
+
+```sh
+docker compose exec -T api equusmap backup > equusmap-backup.db
+```
+
+```sh
+docker compose stop api
+docker compose run --rm -T api restore < equusmap-backup.db
+docker compose start api
+```
+
+## Remove everything
+
+`docker compose down -v` erases the map, people and places of this server.
+
+## Problems
+
+| Symptom | Try |
+|---|---|
+| The app says the server is preparing | `docker compose logs -f prepare` |
+| `prepare` stops without a message | Not enough memory: raise `PREPARE_MEMORY`, or free some |
+| Every service at once | `docker compose ps` shows which one is not healthy |
+| Address unknown | OpenStreetMap may not have it: [add it](https://www.openstreetmap.org) |
+
+Logs hold the route name, status and duration. Never a search, position or token.

@@ -1,0 +1,20 @@
+equusMap - Copyright (C) 2026 equusMap contributors - GPL-3.0
+
+Data
+  OpenStreetMap contributors, ODbL 1.0 - https://www.openstreetmap.org/copyright
+  OpenMapTiles schema, CC-BY 4.0 - https://openmaptiles.org
+  Extracts and outlines by Geofabrik; address dumps by GraphHopper and komoot
+  Natural Earth, public domain; water polygons from osmdata.openstreetmap.de
+
+Server
+  Planetiler, Apache-2.0        Photon, Apache-2.0
+  Valhalla, MIT                 Caddy, Apache-2.0 (optional)
+  Eclipse Temurin, GPL-2.0 with Classpath Exception
+  Noto Sans, OFL 1.1            modernc.org/sqlite, BSD-3-Clause
+  skip2/go-qrcode, MIT
+
+Android
+  MapLibre Native, BSD-2-Clause Ferrostar, BSD-3-Clause
+  OkHttp, Apache-2.0            ZXing, Apache-2.0
+  AndroidX, Kotlin and Compose, Apache-2.0
+  JNA, Apache-2.0 or LGPL-2.1
