@@ -31,6 +31,20 @@ jobs:
       - run: docker build -t equusmap-server:ci .
       - name: Install from scratch on Monaco
         run: testdata/smoke.sh equusmap-server ci
+  arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - run: docker buildx build --load --platform linux/arm64 -t equusmap-server:arm64 server
+      - name: The tools of the image start on ARM
+        run: |
+          run() { docker run --rm --platform linux/arm64 "$@"; }
+          run equusmap-server:arm64 version
+          run --entrypoint java equusmap-server:arm64 -jar /app/planetiler.jar --version
+          run --entrypoint java equusmap-server:arm64 -jar /app/photon.jar --help > /dev/null
+          docker manifest inspect ghcr.io/valhalla/valhalla-scripted:3.9.3 | grep -q '"arm64"'
   android:
     runs-on: ubuntu-latest
     defaults: {run: {working-directory: android}}
