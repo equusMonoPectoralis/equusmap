@@ -23,6 +23,10 @@ data class Favorite(
     val deleted: Boolean = false,
 )
 
+/** A finished trip. No trace of the way: only where it went, when and how far. */
+@Serializable
+data class Trip(val id: String, val startedAt: Long, val endedAt: Long, val destination: Place, val meters: Double, val sent: Boolean = false)
+
 enum class ThemeChoice { SYSTEM, LIGHT, DARK }
 
 /** Everything the app remembers. Private choices are off until the user turns them on. */
@@ -39,6 +43,7 @@ data class AppData(
     val syncRev: Long = 0,
     val keepHistory: Boolean = false,
     val sendHistory: Boolean = false,
+    val trips: List<Trip> = emptyList(),
     val muted: Boolean = false,
 ) {
     val visibleFavorites get() = favorites.filter { !it.deleted }

@@ -1,6 +1,7 @@
 package io.github.equusmap.net
 
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.Trip
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
@@ -19,7 +20,9 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -28,7 +31,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /** What went wrong, in terms the user can act on. */
-enum class Problem { UNREACHABLE, CERTIFICATE, NOT_EQUUSMAP, TOO_OLD, WRONG_CODE, TOO_MANY_ATTEMPTS, SIGNED_OUT, PREPARING, NO_ROUTE, SERVER }
+enum class Problem { UNREACHABLE, CERTIFICATE, NOT_EQUUSMAP, TOO_OLD, WRONG_CODE, TOO_MANY_ATTEMPTS, SIGNED_OUT, PREPARING, NO_ROUTE, HISTORY_OFF, SERVER }
 
 class ServerException(val problem: Problem, cause: Throwable? = null) : IOException(problem.name, cause)
 
@@ -127,6 +130,23 @@ class ServerClient(val base: HttpUrl, private val token: String?) {
         delete("api/v1/devices/${current.id}")
     }
 
+    suspend fun sendTrip(trip: Trip) {
+        val body = buildJsonObject {
+            put("started_at", trip.startedAt)
+            putJsonObject("data") {
+                put("ended_at", trip.endedAt)
+                put("meters", trip.meters)
+                put("destination", AppJson.encodeToJsonElement(trip.destination))
+            }
+        }
+        call(Request.Builder().url(url("api/v1/trips/${trip.id}")).put(body.toString().toRequestBody(JSON)).build())
+    }
+
+    suspend fun deleteTrips() { delete("api/v1/trips") }
+
+    /** Erases this user on the server: favorites, trips and every connected phone. */
+    suspend fun deleteEverything() { delete("api/v1/data") }
+
     suspend fun get(url: HttpUrl): String = call(Request.Builder().url(url).build())
 
     suspend fun post(path: String, json: String): String =
@@ -161,6 +181,7 @@ class ServerClient(val base: HttpUrl, private val token: String?) {
     private fun problemOf(status: Int, body: String): Problem = when {
         status == 401 -> Problem.SIGNED_OUT
         status == 403 && "invalid_code" in body -> Problem.WRONG_CODE
+        status == 403 && "history_disabled" in body -> Problem.HISTORY_OFF
         status == 429 -> Problem.TOO_MANY_ATTEMPTS
         status == 503 -> Problem.PREPARING
         status == 400 && ("NoRoute" in body || "NoSegment" in body) -> Problem.NO_ROUTE

@@ -72,17 +72,20 @@ fun ColumnScope.PlaceSheet(model: MainViewModel, data: AppData, place: Place) {
             }
             if (saved == null) FilledTonalButton({ saving = true }) {
                 AppIcon(R.drawable.ic_star, Modifier.size(18.dp)); Text(stringResource(R.string.save), Modifier.padding(start = Space.s))
-            } else FilledTonalButton({ model.update { it.withoutFavorite(saved.id) } }) { Text(stringResource(R.string.delete)) }
+            } else {
+                FilledTonalButton({ saving = true }) { Text(stringResource(R.string.edit)) }
+                TextButton({ model.update { it.withoutFavorite(saved.id) } }) { Text(stringResource(R.string.delete)) }
+            }
         }
     }
-    if (saving) SaveDialog(place, onClose = { saving = false }) { model.save(it); saving = false }
+    if (saving) SaveDialog(place, saved, onClose = { saving = false }) { model.save(it); saving = false }
 }
 
 @Composable
-private fun SaveDialog(place: Place, onClose: () -> Unit, onSave: (Favorite) -> Unit) {
-    var kind by rememberSaveable { mutableStateOf(FavoriteKind.OTHER) }
-    var name by rememberSaveable { mutableStateOf(place.name) }
-    var category by rememberSaveable { mutableStateOf("") }
+private fun SaveDialog(place: Place, saved: Favorite?, onClose: () -> Unit, onSave: (Favorite) -> Unit) {
+    var kind by rememberSaveable { mutableStateOf(saved?.kind ?: FavoriteKind.OTHER) }
+    var name by rememberSaveable { mutableStateOf(saved?.place?.name ?: place.name) }
+    var category by rememberSaveable { mutableStateOf(saved?.category.orEmpty()) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.save_title)) },
@@ -104,8 +107,8 @@ private fun SaveDialog(place: Place, onClose: () -> Unit, onSave: (Favorite) -> 
         },
         confirmButton = {
             TextButton({
-                val detail = if (name == place.name) place.detail else listOf(place.name, place.detail).filter { it.isNotEmpty() }.joinToString(", ")
-                onSave(Favorite(UUID.randomUUID().toString(), kind, place.copy(name = name.trim(), detail = detail), category.trim()))
+                val detail = if (saved != null || name == place.name) saved?.place?.detail ?: place.detail else listOf(place.name, place.detail).filter { it.isNotEmpty() }.joinToString(", ")
+                onSave(Favorite(saved?.id ?: UUID.randomUUID().toString(), kind, place.copy(name = name.trim(), detail = detail), category.trim()))
             }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },

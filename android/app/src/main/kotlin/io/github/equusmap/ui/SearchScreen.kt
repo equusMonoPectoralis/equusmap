@@ -69,6 +69,8 @@ fun SearchScreen(model: MainViewModel, state: UiState, data: AppData, hasPositio
     val hint = when (state.search) {
         SearchFor.FROM -> R.string.search_from
         SearchFor.TO -> R.string.search_to
+        SearchFor.HOME -> R.string.search_home
+        SearchFor.WORK -> R.string.search_work
         else -> R.string.search_hint
     }
     Surface(Modifier.fillMaxSize()) {

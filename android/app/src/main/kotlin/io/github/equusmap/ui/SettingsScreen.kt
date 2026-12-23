@@ -40,6 +40,7 @@ import io.github.equusmap.BuildConfig
 import io.github.equusmap.Load
 import io.github.equusmap.MainViewModel
 import io.github.equusmap.R
+import io.github.equusmap.UiState
 import io.github.equusmap.data.AppData
 import io.github.equusmap.data.ThemeChoice
 import io.github.equusmap.net.Health
@@ -48,7 +49,9 @@ import io.github.equusmap.ui.theme.Space
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(model: MainViewModel, data: AppData, onClose: () -> Unit) {
+fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: (Page) -> Unit) {
+    val onClose = { onPage(Page.MAP) }
+    var erasing by rememberSaveable { mutableStateOf<Int?>(null) }
     BackHandler(onBack = onClose)
     val scope = rememberCoroutineScope()
     var test by remember { mutableStateOf<Load<Health>>(Load.Idle) }
@@ -88,14 +91,46 @@ fun SettingsScreen(model: MainViewModel, data: AppData, onClose: () -> Unit) {
                         FilterChip(data.theme == choice, { model.update { it.copy(theme = choice) } }, { Text(stringResource(label)) })
                     }
                 }
+                Section(R.string.section_places)
+                Entry(R.drawable.ic_star, stringResource(R.string.saved_places), stringResource(R.string.saved_places_text)) { onPage(Page.FAVORITES) }
+                Option(R.string.sync_favorites, R.string.sync_favorites_text, data.syncFavorites) { on -> model.update { it.copy(syncFavorites = on) } }
                 Section(R.string.section_privacy)
                 Option(R.string.keep_recents, R.string.keep_recents_text, data.keepRecents) { on ->
                     model.update { it.copy(keepRecents = on, recents = if (on) it.recents else emptyList()) }
+                }
+                Option(R.string.keep_history, R.string.keep_history_text, data.keepHistory) { on ->
+                    model.update { it.copy(keepHistory = on, sendHistory = on && it.sendHistory) }
+                }
+                Option(R.string.send_history, R.string.send_history_text, data.sendHistory, data.keepHistory, model::sendHistory)
+                if (data.trips.isNotEmpty()) Entry(R.drawable.ic_recent, stringResource(R.string.trip_history), "") { onPage(Page.HISTORY) }
+                (state.sync as? Load.Failed ?: state.erase as? Load.Failed)?.let {
+                    Text(
+                        stringResource(it.problem.text()), Modifier.padding(horizontal = Space.l, vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                FlowRow(Modifier.padding(horizontal = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    FilledTonalButton({ erasing = R.string.erase_phone }) { Text(stringResource(R.string.erase_phone)) }
+                    FilledTonalButton({ erasing = R.string.erase_server }) { Text(stringResource(R.string.erase_server)) }
                 }
                 Section(R.string.section_about)
                 Text(stringResource(R.string.about_text, BuildConfig.VERSION_NAME), Modifier.padding(horizontal = Space.l, vertical = Space.s))
             }
         }
+    }
+    erasing?.let { what ->
+        val phone = what == R.string.erase_phone
+        AlertDialog(
+            onDismissRequest = { erasing = null },
+            title = { Text(stringResource(what)) },
+            text = { Text(stringResource(if (phone) R.string.erase_phone_text else R.string.erase_server_text)) },
+            confirmButton = {
+                TextButton({ erasing = null; if (phone) model.erasePhone() else model.eraseServer() }) {
+                    Text(stringResource(R.string.erase), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton({ erasing = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },

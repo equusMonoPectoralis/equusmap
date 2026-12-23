@@ -8,6 +8,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.equusmap.data.AppData
 import io.github.equusmap.data.Favorite
+import io.github.equusmap.data.FavoriteKind
+import io.github.equusmap.data.Sync
+import io.github.equusmap.data.forNewServer
 import io.github.equusmap.data.Place
 import io.github.equusmap.data.SecretBox
 import io.github.equusmap.map.PhoneLocation
@@ -20,11 +23,15 @@ import io.github.equusmap.net.PairLink
 import io.github.equusmap.net.parsePairLink
 import io.github.equusmap.net.routes
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
@@ -40,7 +47,7 @@ sealed interface Load<out T> {
 }
 
 /** Which field a search result fills. */
-enum class SearchFor { EXPLORE, FROM, TO }
+enum class SearchFor { EXPLORE, FROM, TO, HOME, WORK }
 
 sealed interface Panel {
     data object None : Panel
@@ -60,6 +67,8 @@ data class UiState(
     val panel: Panel = Panel.None,
     val following: Boolean = false,
     val waitingForPosition: Boolean = false,
+    val sync: Load<Unit> = Load.Idle,
+    val erase: Load<Unit> = Load.Idle,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -77,6 +86,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: Job? = null
     private var routeJob: Job? = null
     private var locationJob: Job? = null
+    private val sync = Sync(store)
     private val language get() = Locale.getDefault().language.takeIf { it.length == 2 } ?: "en"
 
     /** Centre of the visible map: results nearby come first. */
@@ -84,6 +94,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         useSavedServer()
+        viewModelScope.launch {
+            // Sync at start, then a moment after each change that has to be sent.
+            data.map { d -> Triple(d.syncFavorites, d.sendHistory, d.favorites.filter { it.dirty } to d.trips.filter { !it.sent }) }
+                .distinctUntilChanged().collectLatest { (favorites, trips, pending) ->
+                    delay(SYNC_PAUSE_MILLIS)
+                    if (favorites || (trips && pending.second.isNotEmpty())) syncNow().join()
+                }
+        }
         // Open the map where the user is, when that is already allowed.
         if (phone.allowed && phone.enabled) follow(true)
     }
@@ -120,9 +138,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val visitor = ServerClient(address, null)
             visitor.health()
             val token = visitor.pair(code.trim(), "${Build.MANUFACTURER} ${Build.MODEL}".take(100))
-            store.update { it.copy(server = address.toString(), sealedToken = SecretBox.seal(token), syncRev = 0) }
+            store.update { it.copy(server = address.toString(), sealedToken = SecretBox.seal(token)).forNewServer() }
             ui.value = UiState()
             useSavedServer()
+            syncNow()
         } catch (e: ServerException) {
             ui.update { it.copy(connecting = Load.Failed(e.problem)) }
         }
@@ -142,6 +161,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         forgetServer()
         ui.value = UiState()
         if (c != null) try { c.revokeThisDevice() } catch (_: ServerException) { /* revoke from the server instead */ }
+    }
+
+    fun syncNow() = run({ load -> ui.update { it.copy(sync = load) } }) { sync.run(it) }
+
+    /** Turns sending trips on only when the server accepts them. */
+    fun sendHistory(on: Boolean) {
+        if (!on) { store.update { it.copy(sendHistory = false) }; ui.update { it.copy(sync = Load.Idle) }; return }
+        run<Unit>({ load -> ui.update { it.copy(sync = load) } }) { c ->
+            if (c.health().features["history"] != true) throw ServerException(Problem.HISTORY_OFF)
+            store.update { it.copy(sendHistory = true) }
+        }
+    }
+
+    fun eraseHistory() {
+        val wasSent = data.value.trips.any { it.sent }
+        if (!wasSent) { store.update { it.copy(trips = emptyList()) }; return }
+        // Nothing disappears from the phone while a copy may remain on the server.
+        run<Unit>({ load -> ui.update { it.copy(erase = load) } }) { c ->
+            c.deleteTrips()
+            store.update { it.copy(trips = emptyList()) }
+        }
+    }
+
+    /** Erases the server first: if it does not answer, the phone keeps the access needed to try again. */
+    fun eraseServer() = run<Unit>({ load -> ui.update { it.copy(erase = load) } }) { c ->
+        c.deleteEverything()
+        store.update { it.forNewServer().copy(syncFavorites = false, sendHistory = false) }
+        forgetServer()
+    }
+
+    fun erasePhone() {
+        val c = client
+        forgetServer()
+        ui.value = UiState()
+        store.update { AppData() }
+        viewModelScope.launch { try { c?.revokeThisDevice() } catch (_: ServerException) { /* revoke from the server instead */ } }
     }
 
     fun update(change: (AppData) -> AppData) = store.update(change)
@@ -190,6 +245,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val old = state.value.panel as? Panel.Directions
         ui.update { it.copy(search = null, following = false) }
         when (target) {
+            SearchFor.HOME -> if (place != null) save(Favorite(UUID.randomUUID().toString(), FavoriteKind.HOME, place))
+            SearchFor.WORK -> if (place != null) save(Favorite(UUID.randomUUID().toString(), FavoriteKind.WORK, place))
             SearchFor.EXPLORE -> if (place != null) show(Panel.Spot(place))
             SearchFor.FROM -> directions(place, old?.to)
             SearchFor.TO -> directions(old?.from, place)
@@ -266,5 +323,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pairLinkShown() = ui.update { it.copy(pairLink = null) }
 
-    private companion object { const val TYPING_PAUSE_MILLIS = 250L }
+    private companion object { 
+        const val TYPING_PAUSE_MILLIS = 250L
+        const val SYNC_PAUSE_MILLIS = 1_500L
+    }
 }

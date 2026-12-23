@@ -47,11 +47,8 @@
     <string name="home">Home</string>
     <string name="work">Work</string>
     <string name="friend">Friend</string>
-    <string name="favorites">Favorites</string>
     <string name="set_home">Set home</string>
     <string name="set_work">Set work</string>
-    <string name="choose_home">Search your home address, open it, then save it as Home.</string>
-    <string name="choose_work">Search your work address, open it, then save it as Work.</string>
 
     <string name="settings">Settings</string>
     <string name="locate">Show my position</string>
@@ -76,7 +73,6 @@
     <string name="route_summary">%1$s · %2$s</string>
     <string name="fastest">Fastest</string>
     <string name="alternative">Alternative %1$d</string>
-    <string name="steps">Steps</string>
     <string name="start">Start</string>
     <string name="waiting_position">Looking for your position. Go outside if it takes long, or choose a start.</string>
 
@@ -88,6 +84,35 @@
     <string name="gps_off">Location is turned off on this phone.</string>
 
     <string name="section_server">Server</string>
+    <string name="section_places">Places</string>
+    <string name="saved_places_text">Open, export or import them</string>
+    <string name="sync_favorites">Sync saved places</string>
+    <string name="sync_favorites_text">Copies them to your server and your other phones.</string>
+    <string name="keep_history">Remember my trips</string>
+    <string name="keep_history_text">Only on this phone: destination, time and distance, never the way you took.</string>
+    <string name="send_history">Also copy trips to my server</string>
+    <string name="send_history_text">Your server must allow it with HISTORY_ENABLED=true.</string>
+    <string name="problem_history_off">Your server does not accept trips. Set HISTORY_ENABLED=true in its .env file, then restart it.</string>
+    <string name="trip_history">Trips</string>
+    <string name="erase_history">Erase all trips</string>
+    <string name="trip_detail">%1$s · %2$s · %3$s</string>
+    <string name="erase">Erase</string>
+    <string name="erase_phone">Erase this phone\'s data</string>
+    <string name="erase_phone_text">Saved places, recent searches, trips, settings and the connection to your server disappear from this phone. What your server holds stays there.</string>
+    <string name="erase_server">Erase my data on the server</string>
+    <string name="erase_server_text">Your saved places, your trips and every phone connected to your account disappear from your server. Old backups are not changed. This phone keeps its own copy.</string>
+    <string name="edit">Edit</string>
+    <string name="export_places">Export</string>
+    <string name="import_places">Import</string>
+    <string name="exported">Saved places exported</string>
+    <string name="export_failed">The file could not be written</string>
+    <string name="import_failed">This is not a file of places saved by equusMap</string>
+    <plurals name="imported">
+        <item quantity="one">%1$d place added</item>
+        <item quantity="other">%1$d places added</item>
+    </plurals>
+    <string name="search_home">Search your home address</string>
+    <string name="search_work">Search your work address</string>
     <string name="section_look">Appearance</string>
     <string name="section_privacy">Privacy</string>
     <string name="section_about">About</string>

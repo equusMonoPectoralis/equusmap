@@ -70,21 +70,25 @@ import io.github.equusmap.net.ServerClient
 import io.github.equusmap.ui.theme.Space
 import kotlinx.coroutines.launch
 
+enum class Page { MAP, SETTINGS, FAVORITES, HISTORY }
+
 @Composable
 fun AppScreen(model: MainViewModel, dark: Boolean) {
     val state by model.state.collectAsStateWithLifecycle()
     val data by model.data.collectAsStateWithLifecycle()
-    var settings by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(Page.MAP) }
     val client = model.client
     when {
         data.sealedToken == null || client == null -> ConnectScreen(model, state, data.server)
-        settings -> SettingsScreen(model, data) { settings = false }
-        else -> MapScreen(model, client, state, data, dark) { settings = true }
+        page == Page.SETTINGS -> SettingsScreen(model, state, data) { page = it }
+        page == Page.FAVORITES -> FavoritesScreen(model, data) { page = it }
+        page == Page.HISTORY -> HistoryScreen(model, state, data) { page = it }
+        else -> MapScreen(model, client, state, data, dark) { page = it }
     }
 }
 
 @Composable
-private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState, data: AppData, dark: Boolean, onSettings: () -> Unit) {
+private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState, data: AppData, dark: Boolean, onPage: (Page) -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val position by model.position.collectAsStateWithLifecycle()
@@ -218,11 +222,11 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
                         (panel as? Panel.Spot)?.place?.name ?: stringResource(R.string.search_hint),
                         Modifier.weight(1f).padding(horizontal = Space.m), maxLines = 1, style = MaterialTheme.typography.bodyLarge,
                     )
-                    if (panel == Panel.None) IconAction(R.drawable.ic_settings, R.string.settings, onClick = onSettings)
+                    if (panel == Panel.None) IconAction(R.drawable.ic_settings, R.string.settings) { onPage(Page.SETTINGS) }
                     else IconAction(R.drawable.ic_close, R.string.close) { model.show(Panel.None) }
                 }
             }
-            if (panel == Panel.None) Shortcuts(model, data)
+            if (panel == Panel.None) Shortcuts(model, data) { onPage(Page.FAVORITES) }
             (state.region as? Load.Failed)?.let {
                 Surface(Modifier.padding(top = Space.s), shape = MaterialTheme.shapes.medium, shadowElevation = 3.dp) {
                     ProblemMessage(it.problem) { model.loadRegion() }
@@ -267,7 +271,7 @@ private fun WindowSide(left: Boolean): Int {
 }
 
 @Composable
-private fun Shortcuts(model: MainViewModel, data: AppData) {
+private fun Shortcuts(model: MainViewModel, data: AppData, onFavorites: () -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
         for ((kind, icon, labels) in listOf(
             Triple(FavoriteKind.HOME, R.drawable.ic_home, R.string.home to R.string.set_home),
@@ -275,11 +279,15 @@ private fun Shortcuts(model: MainViewModel, data: AppData) {
         )) {
             val saved = data.visibleFavorites.find { it.kind == kind }
             AssistChip(
-                { if (saved != null) model.directions(null, saved.place) else model.openSearch(SearchFor.EXPLORE) },
+                { if (saved != null) model.directions(null, saved.place) else model.openSearch(if (kind == FavoriteKind.HOME) SearchFor.HOME else SearchFor.WORK) },
                 { Text(stringResource(if (saved != null) labels.first else labels.second)) },
                 leadingIcon = { AppIcon(icon, Modifier.heightIn(max = 18.dp)) },
                 colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         }
+        AssistChip(
+            onFavorites, { Text(stringResource(R.string.saved_places)) }, leadingIcon = { AppIcon(R.drawable.ic_star, Modifier.heightIn(max = 18.dp)) },
+            colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface),
+        )
     }
 }

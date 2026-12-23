@@ -16,12 +16,14 @@ import com.stadiamaps.ferrostar.core.location.toAndroidLocation
 import io.github.equusmap.R
 import io.github.equusmap.data.AppStore
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.Trip
 import io.github.equusmap.map.PhoneLocation
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.ServerClient
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.net.durationSeconds
 import io.github.equusmap.net.routes
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -71,6 +73,8 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private var monitor = RerouteMonitor(rerouting)
     private var lastFix: Any? = null
     private var lastAttemptFailed = false
+    private var startedAt = 0L
+    private var meters = 0.0
 
     fun start(client: ServerClient, route: Route, destination: Place) {
         stop()
@@ -87,13 +91,24 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         engine.deviationHandler = RouteDeviationHandler { _, _, _ -> CorrectiveAction.DoNothing }
         engine.spokenInstructionObserver = guide
         core = engine
+        startedAt = System.currentTimeMillis() / 1000
+        meters = 0.0
         guidance.value = Guidance(destination, route.line(), metersLeft = route.distance, secondsLeft = route.durationSeconds)
         engine.startNavigation(route, config())
         context.startForegroundService(Intent(context, NavigationService::class.java))
         scope.launch { engine.state.collect { onState(client, engine, it) } }
     }
 
+    /** Remembers the trip only when the user asked for a history. */
+    private fun record() {
+        val g = guidance.value ?: return
+        if (!store.data.value.keepHistory || meters < MIN_TRIP_METERS) return
+        val trip = Trip(UUID.randomUUID().toString(), startedAt, System.currentTimeMillis() / 1000, g.destination, meters)
+        store.update { it.copy(trips = listOf(trip) + it.trips) }
+    }
+
     fun stop() {
+        record()
         scope.coroutineContext.cancelChildren()
         core?.stopNavigation()
         core = null
@@ -113,6 +128,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private fun onState(client: ServerClient, engine: FerrostarCore, state: NavigationState) {
         when (val trip = state.tripState) {
             is TripState.Navigating -> {
+                meters = maxOf(meters, trip.summary.snappedDistanceTraveled)
                 guidance.update {
                     it?.copy(
                         instruction = trip.visualInstruction ?: it.instruction,
@@ -172,6 +188,8 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     )
 
     private fun Route.line() = geometry.map { Point(it.lat, it.lng) }
+
+    private companion object { const val MIN_TRIP_METERS = 100.0 }
 }
 
 private class GpsProvider(private val phone: PhoneLocation) : NavigationLocationProviding {
