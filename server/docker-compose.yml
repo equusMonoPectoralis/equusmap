@@ -1,0 +1,84 @@
+# equusMap server. Copy example.env to .env, edit it, then run: docker compose up -d
+name: equusmap
+
+x-server: &server
+  image: ${EQUUSMAP_IMAGE:-equusmonopectoralis/equusmap-server}:${EQUUSMAP_VERSION:-latest}
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  api:
+    <<: *server
+    restart: unless-stopped
+    ports: ["${EQUUSMAP_BIND:-0.0.0.0}:${EQUUSMAP_PORT:-8080}:8080"]
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      HISTORY_ENABLED: ${HISTORY_ENABLED:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes: ["data:/data"]
+    healthcheck:
+      test: ["CMD", "equusmap", "healthcheck", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 30s
+      timeout: 6s
+      start_period: 10s
+
+  # Downloads and builds the data of the region, then stops.
+  prepare:
+    <<: *server
+    command: ["prepare"]
+    restart: on-failure:5
+    environment:
+      REGION: ${REGION:-monaco}
+      REGION_PBF_URL: ${REGION_PBF_URL:-}
+      REGION_ADDRESSES_URL: ${REGION_ADDRESSES_URL:-}
+      REGION_OUTLINE_URL: ${REGION_OUTLINE_URL:-}
+      PREPARE_MEMORY: ${PREPARE_MEMORY:-2g}
+      SEARCH_LANGUAGES: ${SEARCH_LANGUAGES:-en,fr,de}
+    volumes: ["data:/data", "routing:/routing", "photon:/photon"]
+
+  photon:
+    <<: *server
+    command: ["photon"]
+    restart: unless-stopped
+    environment:
+      PHOTON_MEMORY: ${PHOTON_MEMORY:-1g}
+    volumes: ["photon:/photon"]
+    healthcheck:
+      test: ["CMD", "equusmap", "healthcheck", "http://127.0.0.1:2322/status"]
+      interval: 30s
+      timeout: 6s
+      start_period: 6h
+
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:3.9.3
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        until [ -f /custom_files/.ready ]; do sleep 3; done
+        exec /valhalla/scripts/docker-entrypoint.sh build_tiles
+    environment:
+      use_tiles_ignore_pbf: "False"
+      server_threads: ${ROUTING_THREADS:-2}
+    # nocopy: otherwise this image would take ownership of the new volume
+    volumes: ["routing:/custom_files:nocopy"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8002/status"]
+      interval: 30s
+      timeout: 6s
+      start_period: 6h
+
+  # Optional HTTPS for people without a reverse proxy: docker compose --profile https up -d
+  caddy:
+    image: caddy:2.11.9-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: ["caddy", "reverse-proxy", "--from", "${CADDY_DOMAIN:-localhost}", "--to", "api:8080"]
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+
+volumes:
+  data:
+  routing:
+  photon:
+  caddy:

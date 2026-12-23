@@ -1,0 +1,158 @@
+openapi: 3.1.0
+info:
+  title: equusMap server
+  version: "1"
+  license: {name: GPL-3.0-only, identifier: GPL-3.0-only}
+servers: [{url: "https://maps.example.com"}]
+security: [{device: []}]
+components:
+  securitySchemes:
+    device: {type: http, scheme: bearer}
+  responses:
+    Error:
+      description: "Codes: bad_request, unauthorized, invalid_code, history_disabled, not_found, too_large, too_many_attempts, service_unavailable, internal"
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    Done: {description: Done}
+    Json: {description: OK, content: {application/json: {schema: {type: object}}}}
+  parameters:
+    id: {name: id, in: path, required: true, schema: {type: string, pattern: "^[A-Za-z0-9_-]{1,64}$"}}
+    lat: {name: lat, in: query, schema: {type: number, minimum: -90, maximum: 90}}
+    lon: {name: lon, in: query, schema: {type: number, minimum: -180, maximum: 180}}
+    limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 20, default: 10}}
+    lang: {name: lang, in: query, schema: {type: string, pattern: "^[a-z]{2}$"}}
+  schemas:
+    Error:
+      type: object
+      properties: {error: {type: object, properties: {code: {type: string}, message: {type: string}}}}
+    Device:
+      type: object
+      properties: {id: {type: string}, user: {type: string}, name: {type: string}, created_at: {type: integer}, current: {type: boolean}}
+    Favorite:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string}
+        rev: {type: integer, description: Revision this change is based on; 0 for a new favorite}
+        deleted: {type: boolean}
+        data: {type: object, description: Owned by the app, 16 KiB at most}
+    Trip:
+      type: object
+      required: [started_at, data]
+      properties: {id: {type: string}, started_at: {type: integer, description: Unix seconds}, data: {type: object}}
+paths:
+  /api/v1/health:
+    get:
+      summary: State, version and compatibility
+      security: []
+      responses:
+        "200":
+          description: status is ok or preparing
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name: {const: equusmap}
+                  status: {enum: [ok, preparing]}
+                  version: {type: string}
+                  api_version: {type: integer}
+                  services: {type: object, properties: {map: {type: boolean}, search: {type: boolean}, routing: {type: boolean}}}
+                  features: {type: object, properties: {history: {type: boolean}}}
+  /api/v1/pair:
+    post:
+      summary: Exchange a pairing code for a device token
+      security: []
+      requestBody:
+        content: {application/json: {schema: {type: object, required: [code, device_name], properties: {code: {type: string}, device_name: {type: string, maxLength: 100}}}}}
+      responses:
+        "201":
+          description: Paired
+          content: {application/json: {schema: {type: object, properties: {token: {type: string}, device: {$ref: "#/components/schemas/Device"}}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/devices:
+    get:
+      summary: Devices of this user
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {devices: {type: array, items: {$ref: "#/components/schemas/Device"}}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/devices/{id}:
+    delete:
+      summary: Revoke a device
+      parameters: [{$ref: "#/components/parameters/id"}]
+      responses: {"204": {$ref: "#/components/responses/Done"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/favorites/sync:
+    post:
+      summary: Send local changes and receive those made since a revision
+      requestBody:
+        content: {application/json: {schema: {type: object, properties: {since: {type: integer}, changes: {type: array, items: {$ref: "#/components/schemas/Favorite"}}}}}}
+      responses:
+        "200":
+          description: conflicts holds the server copy of refused changes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rev: {type: integer}
+                  changes: {type: array, items: {$ref: "#/components/schemas/Favorite"}}
+                  conflicts: {type: array, items: {$ref: "#/components/schemas/Favorite"}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/trips:
+    get:
+      summary: Trip history, when enabled on the server
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {trips: {type: array, items: {$ref: "#/components/schemas/Trip"}}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      summary: Erase the history, even when it is disabled
+      responses: {"204": {$ref: "#/components/responses/Done"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/trips/{id}:
+    put:
+      summary: Store a trip
+      parameters: [{$ref: "#/components/parameters/id"}]
+      requestBody: {content: {application/json: {schema: {$ref: "#/components/schemas/Trip"}}}}
+      responses: {"204": {$ref: "#/components/responses/Done"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/data:
+    delete:
+      summary: Erase the user with every device, favorite and trip
+      responses: {"204": {$ref: "#/components/responses/Done"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/search:
+    get:
+      summary: Search a place (Photon GeoJSON)
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, maxLength: 300}}
+        - {$ref: "#/components/parameters/lat"}
+        - {$ref: "#/components/parameters/lon"}
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/lang"}
+      responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/reverse:
+    get:
+      summary: Find the place at a position (Photon GeoJSON). lat and lon are required
+      parameters:
+        - {$ref: "#/components/parameters/lat"}
+        - {$ref: "#/components/parameters/lon"}
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/lang"}
+      responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/route:
+    post:
+      summary: Compute a route (Valhalla request and answer; format=osrm is supported)
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
+  /map/region.pmtiles:
+    get:
+      summary: Map tiles, read by byte ranges
+      responses: {"200": {description: Whole file}, "206": {description: Range}, default: {$ref: "#/components/responses/Error"}}
+  /map/styles/{name}:
+    get:
+      summary: Map style
+      parameters: [{name: name, in: path, required: true, schema: {enum: [light.json, dark.json]}}]
+      responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
+  /map/fonts/{font}/{range}:
+    get:
+      summary: Map glyphs
+      parameters:
+        - {name: font, in: path, required: true, schema: {type: string}}
+        - {name: range, in: path, required: true, schema: {type: string}}
+      responses: {"200": {description: Glyphs}, default: {$ref: "#/components/responses/Error"}}

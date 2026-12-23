@@ -1,0 +1,37 @@
+# Design
+
+Calm map, loud manoeuvre: the map stays quiet and the next action is always the strongest element on screen. Material 3, stable components only.
+
+## Colours
+
+Android 12 and later use the phone's dynamic colours. Otherwise:
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| primary | #1F6A52 | #8CD5B7 | Main actions |
+| onPrimary | #FFFFFF | #003828 | Text on primary |
+| secondary | #8A5019 | #FFB77C | Favorites |
+| surface | #F8FAF6 | #111412 | Sheets, bars |
+| onSurface | #191C1A | #E1E3DF | Text |
+| route | #1A73C7 | #7DB7F5 | Selected route; never dynamic |
+| routeAlternative | #7D8B96 | #64717B | Other routes |
+| error | #BA1A1A | #FFB4AB | Errors |
+
+Map colours live in `server/styles/build.py`.
+
+## Type, space, shape
+
+- System font. Manoeuvre distance 40 sp bold, street 24 sp, title 22 sp, body 16 sp, label 14 sp. All sizes follow the user's font scale.
+- Spacing steps: 4, 8, 12, 16, 24, 32 dp. Touch targets: 48 dp at least, 64 dp while driving.
+- Corners: 12 dp cards, 28 dp search bar and sheets.
+
+## Layout
+
+- The map fills the screen. The search bar floats at the top; position, layers and route buttons sit bottom right, near the thumb.
+- Sheets have three heights: summary, half, full. From 840 dp wide, they become a side panel.
+- Navigation shows the manoeuvre on top (left in landscape), arrival time and distance at the bottom, and only three buttons: mute, overview, stop.
+
+## Motion and states
+
+- 200 to 300 ms, standard Material easing. No motion when the system asks for reduced animations.
+- Loading, empty, error and offline each have a drawing, one sentence and one action.

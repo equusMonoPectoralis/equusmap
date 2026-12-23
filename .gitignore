@@ -1,0 +1,20 @@
+# Secrets and local settings
+.env
+*.jks
+*.keystore
+*.p12
+keystore.properties
+local.properties
+# Large local data and tools: never pushed
+/.local/
+/data/
+# Builds
+build/
+.gradle/
+.kotlin/
+.idea/
+*.apk
+*.aab
+/server/equusmap
+/site/
+.DS_Store

@@ -1,0 +1,452 @@
+// Package prepare downloads OpenStreetMap data and builds the map, the address
+// index and the input of the routing engine. Each step is skipped when its
+// result already matches the requested region.
+package prepare
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/md5"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/klauspost/compress/zstd"
+)
+
+const (
+	geofabrik = "https://download.geofabrik.de/europe/"
+	frDump    = "https://download1.graphhopper.com/public/europe/france-monacco/photon-dump-france-monacco-1.0-latest.jsonl.zst"
+)
+
+// Region holds the sources of a map. Outline limits the address index.
+type Region struct{ PBF, Addresses, Outline string }
+
+var Presets = map[string]Region{
+	"monaco":        {geofabrik + "monaco-latest.osm.pbf", frDump, geofabrik + "monaco.poly"},
+	"ile-de-france": {geofabrik + "france/ile-de-france-latest.osm.pbf", frDump, geofabrik + "france/ile-de-france.poly"},
+	"france":        {geofabrik + "france-latest.osm.pbf", frDump, geofabrik + "france.poly"},
+}
+
+type Config struct {
+	Region
+	DataDir, RoutingDir, PhotonDir string
+	PlanetilerJar, PhotonJar       string
+	ToolVersion                    string
+	Memory                         string // Java heap, for example 4g
+	Languages                      string
+	Update                         bool // look for newer data
+	Log                            *slog.Logger
+}
+
+type state struct {
+	PBF       string `json:"pbf"`
+	Map       string `json:"map"`
+	Addresses string `json:"addresses"`
+}
+
+// Run brings every data set up to date with the configuration.
+func Run(ctx context.Context, c Config) error {
+	for _, d := range []string{filepath.Join(c.DataDir, "map"), filepath.Join(c.DataDir, "cache"), c.RoutingDir, c.PhotonDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+	}
+	statePath := filepath.Join(c.DataDir, "state.json")
+	var st state
+	if b, err := os.ReadFile(statePath); err == nil {
+		if err := json.Unmarshal(b, &st); err != nil {
+			return fmt.Errorf("read %s: %w", statePath, err)
+		}
+	}
+	save := func() error {
+		b, _ := json.MarshalIndent(st, "", "  ")
+		if err := os.WriteFile(statePath+".tmp", b, 0o644); err != nil {
+			return err
+		}
+		return os.Rename(statePath+".tmp", statePath)
+	}
+	pbf := filepath.Join(c.RoutingDir, "region.osm.pbf")
+	mapFile := filepath.Join(c.DataDir, "map", "region.pmtiles")
+	index := filepath.Join(c.PhotonDir, "photon_data")
+	ready := filepath.Join(c.RoutingDir, ".ready")
+
+	if c.Update || !strings.HasPrefix(st.PBF, c.PBF+" ") || !exists(pbf) {
+		c.Log.Info("step 1/3: OpenStreetMap data")
+		sum, err := remoteMD5(ctx, c.PBF)
+		if err != nil {
+			return err
+		}
+		if key := c.PBF + " " + sum; st.PBF != key || !exists(pbf) {
+			if err := os.Remove(ready); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			if err := download(ctx, c.Log, c.PBF, pbf, sum); err != nil {
+				return err
+			}
+			st.PBF = key
+			if err := save(); err != nil {
+				return err
+			}
+		}
+	}
+	if err := os.WriteFile(ready, nil, 0o644); err != nil {
+		return err
+	}
+
+	if key := st.PBF + " " + c.ToolVersion; st.Map != key || !exists(mapFile) {
+		c.Log.Info("step 2/3: map tiles")
+		if err := buildMap(ctx, c, pbf, mapFile); err != nil {
+			return fmt.Errorf("build map: %w", err)
+		}
+		st.Map = key
+		if err := save(); err != nil {
+			return err
+		}
+	}
+
+	prefix := c.Addresses + " " + c.Outline + " " + c.Languages + " "
+	if c.Update || !strings.HasPrefix(st.Addresses, prefix) || !exists(index) {
+		c.Log.Info("step 3/3: address index")
+		sum, err := remoteMD5(ctx, c.Addresses)
+		if err != nil {
+			return err
+		}
+		if key := prefix + sum; st.Addresses != key || !exists(index) {
+			if err := buildAddresses(ctx, c, sum, index); err != nil {
+				return fmt.Errorf("build addresses: %w", err)
+			}
+			st.Addresses = key
+			if err := save(); err != nil {
+				return err
+			}
+		}
+	}
+	c.Log.Info("all data is ready")
+	return nil
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+func get(ctx context.Context, url string, offset int64) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "equusmap-server")
+	if offset > 0 {
+		req.Header.Set("Range", "bytes="+strconv.FormatInt(offset, 10)+"-")
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != 200 && res.StatusCode != 206 {
+		res.Body.Close()
+		return nil, fmt.Errorf("download %s: %s", url, res.Status)
+	}
+	return res, nil
+}
+
+func remoteMD5(ctx context.Context, url string) (string, error) {
+	res, err := get(ctx, url+".md5", 0)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(res.Body, 1024))
+	if err != nil {
+		return "", err
+	}
+	f := strings.Fields(string(b))
+	if len(f) == 0 || len(f[0]) != 32 {
+		return "", fmt.Errorf("no checksum at %s.md5", url)
+	}
+	return f[0], nil
+}
+
+// download resumes a partial file, checks its MD5 sum, then moves it in place.
+func download(ctx context.Context, log *slog.Logger, url, dest, sum string) error {
+	part := dest + "." + sum[:8] + ".part"
+	var err error
+	for try := range 5 {
+		if try > 0 {
+			log.Warn("download interrupted, retrying", "error", err)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(try*5) * time.Second):
+			}
+		}
+		if err = fetch(ctx, log, url, part); err == nil {
+			break
+		}
+		if disk := (*os.PathError)(nil); errors.As(err, &disk) {
+			return err // a full or read-only disk will not fix itself
+		}
+	}
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(part)
+	if err != nil {
+		return err
+	}
+	h := md5.New()
+	_, err = io.Copy(h, f)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != sum {
+		os.Remove(part)
+		return fmt.Errorf("checksum mismatch for %s: the source may have just been updated, try again", url)
+	}
+	return os.Rename(part, dest)
+}
+
+func fetch(ctx context.Context, log *slog.Logger, url, part string) error {
+	f, err := os.OpenFile(part, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	offset, err := f.Seek(0, io.SeekEnd)
+	if err != nil {
+		return err
+	}
+	res, err := get(ctx, url, offset)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode == 200 && offset > 0 { // the source ignored the range
+		if err := f.Truncate(0); err != nil {
+			return err
+		}
+		if offset, err = f.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+	}
+	p := &progress{log: log, name: filepath.Base(url), done: offset, total: offset + res.ContentLength, last: time.Now()}
+	if _, err := io.Copy(io.MultiWriter(f, p), res.Body); err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+type progress struct {
+	log         *slog.Logger
+	name        string
+	done, total int64
+	last        time.Time
+}
+
+func (p *progress) Write(b []byte) (int, error) {
+	p.done += int64(len(b))
+	if time.Since(p.last) > 10*time.Second && p.total > 0 {
+		p.last = time.Now()
+		p.log.Info("downloading", "file", p.name, "percent", p.done*100/p.total, "total_mb", p.total/1e6)
+	}
+	return len(b), nil
+}
+
+func java(ctx context.Context, c Config, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "java", append([]string{"-Xmx" + c.Memory}, args...)...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd
+}
+
+func buildMap(ctx context.Context, c Config, pbf, dest string) error {
+	cache := filepath.Join(c.DataDir, "cache")
+	tmp := filepath.Join(c.DataDir, "map", "building.pmtiles")
+	if err := java(ctx, c, "-jar", c.PlanetilerJar, "--osm-path="+pbf, "--output="+tmp, "--force", "--download",
+		"--download-dir="+filepath.Join(cache, "sources"), "--tmpdir="+filepath.Join(cache, "tmp")).Run(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dest)
+}
+
+func buildAddresses(ctx context.Context, c Config, sum, index string) error {
+	dump := filepath.Join(c.DataDir, "cache", "addresses.jsonl.zst")
+	if err := download(ctx, c.Log, c.Addresses, dump, sum); err != nil {
+		return err
+	}
+	var area Outline
+	if c.Outline != "" {
+		res, err := get(ctx, c.Outline, 0)
+		if err != nil {
+			return err
+		}
+		area, err = ParseOutline(res.Body)
+		res.Body.Close()
+		if err != nil {
+			return err
+		}
+	}
+	f, err := os.Open(dump)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	z, err := zstd.NewReader(f)
+	if err != nil {
+		return err
+	}
+	defer z.Close()
+
+	building := index + ".building"
+	if err := os.RemoveAll(building); err != nil {
+		return err
+	}
+	cmd := java(ctx, c, "-jar", c.PhotonJar, "import", "-import-file", "-", "-data-dir", building, "-languages", c.Languages)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	kept, filterErr := Filter(z, in, area)
+	in.Close()
+	if err := errors.Join(filterErr, cmd.Wait()); err != nil {
+		return err
+	}
+	if kept == 0 {
+		return errors.New("no address found inside the region outline")
+	}
+	c.Log.Info("addresses imported", "places", kept)
+	if err := os.RemoveAll(index); err != nil {
+		return err
+	}
+	if err := os.Rename(building, index); err != nil {
+		return err
+	}
+	return os.Remove(dump)
+}
+
+// Outline is a list of rings; a point is inside when it is in an odd number of them.
+type Outline [][][2]float64
+
+// ParseOutline reads the Osmosis polygon format used by Geofabrik.
+func ParseOutline(r io.Reader) (Outline, error) {
+	var out Outline
+	var ring [][2]float64
+	inside := false
+	sc := bufio.NewScanner(r)
+	for first := true; sc.Scan(); first = false {
+		f := strings.Fields(sc.Text())
+		switch {
+		case first || len(f) == 0:
+		case f[0] == "END" && inside:
+			out, ring, inside = append(out, ring), nil, false
+		case f[0] == "END":
+			if len(out) == 0 {
+				return nil, errors.New("empty region outline")
+			}
+			return out, nil
+		case !inside:
+			inside = true // ring name
+		default:
+			if len(f) < 2 {
+				return nil, errors.New("invalid region outline")
+			}
+			x, err1 := strconv.ParseFloat(f[0], 64)
+			y, err2 := strconv.ParseFloat(f[1], 64)
+			if err := errors.Join(err1, err2); err != nil {
+				return nil, err
+			}
+			ring = append(ring, [2]float64{x, y})
+		}
+	}
+	return nil, errors.Join(errors.New("truncated region outline"), sc.Err())
+}
+
+func (o Outline) Contains(x, y float64) bool {
+	in := false
+	for _, ring := range o {
+		for i, j := 0, len(ring)-1; i < len(ring); j, i = i, i+1 {
+			a, b := ring[i], ring[j]
+			if (a[1] > y) != (b[1] > y) && x < (b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0] {
+				in = !in
+			}
+		}
+	}
+	return in
+}
+
+var (
+	placeMark    = []byte(`"type":"Place"`)
+	centroidMark = []byte(`"centroid":[`)
+)
+
+// Filter copies header lines and the places inside the outline. A country dump
+// holds tens of gigabytes of JSON, so the position is read without decoding.
+func Filter(r io.Reader, w io.Writer, area Outline) (kept int, err error) {
+	in, out := bufio.NewReaderSize(r, 1<<20), bufio.NewWriterSize(w, 1<<20)
+	for {
+		line, readErr := readLine(in)
+		if len(line) > 0 {
+			place := bytes.Contains(line[:min(len(line), 64)], placeMark)
+			keep := true
+			if place && area != nil {
+				x, y, ok := centroid(line)
+				if !ok {
+					return kept, errors.New("place without position: unsupported address dump format")
+				}
+				keep = area.Contains(x, y)
+			}
+			if keep {
+				if _, err := out.Write(line); err != nil {
+					return kept, err
+				}
+				if place {
+					kept++
+				}
+			}
+		}
+		if readErr == io.EOF {
+			return kept, out.Flush()
+		} else if readErr != nil {
+			return kept, readErr
+		}
+	}
+}
+
+// readLine avoids a copy for every line that fits in the buffer.
+func readLine(r *bufio.Reader) ([]byte, error) {
+	line, err := r.ReadSlice('\n')
+	if err != bufio.ErrBufferFull {
+		return line, err
+	}
+	head := bytes.Clone(line)
+	rest, err := r.ReadBytes('\n')
+	return append(head, rest...), err
+}
+
+func centroid(line []byte) (x, y float64, ok bool) {
+	i := bytes.Index(line, centroidMark)
+	if i < 0 {
+		return 0, 0, false
+	}
+	rest := line[i+len(centroidMark):]
+	end := bytes.IndexByte(rest, ']')
+	if end < 0 {
+		return 0, 0, false
+	}
+	a, b, found := strings.Cut(string(rest[:end]), ",")
+	x, err1 := strconv.ParseFloat(strings.TrimSpace(a), 64)
+	y, err2 := strconv.ParseFloat(strings.TrimSpace(b), 64)
+	return x, y, found && err1 == nil && err2 == nil
+}
