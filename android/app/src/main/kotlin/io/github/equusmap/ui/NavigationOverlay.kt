@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import io.github.equusmap.navigation.Guidance
 import io.github.equusmap.navigation.Navigator
 import io.github.equusmap.navigation.RouteStatus
 import io.github.equusmap.navigation.VoiceGuide
+import io.github.equusmap.ui.theme.GuidanceColors
 import io.github.equusmap.ui.theme.Space
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -87,7 +89,7 @@ private fun Maneuver(g: Guidance) {
     val content = g.instruction?.primaryContent
     Surface(
         Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, shadowElevation = 6.dp,
-        color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = GuidanceColors.background, contentColor = GuidanceColors.text,
     ) {
         Row(Modifier.padding(Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
             AppIcon(if (g.arrived) R.drawable.ic_arrive else maneuverIcon(content?.maneuverType, content?.maneuverModifier), Modifier.size(64.dp))
@@ -151,7 +153,10 @@ private fun Trip(navigator: Navigator, g: Guidance, onOverview: () -> Unit) {
                 }
                 FilledTonalIconButton(onOverview, Modifier.size(56.dp)) { AppIcon(R.drawable.ic_overview, Modifier.size(28.dp), stringResource(R.string.overview)) }
             }
-            Button(navigator::stop, Modifier.padding(vertical = Space.xs)) {
+            Button(
+                navigator::stop, Modifier.padding(vertical = Space.xs),
+                colors = if (g.arrived) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError),
+            ) {
                 Text(stringResource(if (g.arrived) R.string.finish else R.string.stop), Modifier.padding(vertical = Space.m), style = MaterialTheme.typography.titleMedium)
             }
         }

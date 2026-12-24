@@ -30,8 +30,11 @@ private val Dark = darkColorScheme(
     secondary = Color(0xFFFFB77C), onSecondary = Color(0xFF4D2700), secondaryContainer = Color(0xFF6D3A02), onSecondaryContainer = Color(0xFFFFDCC1),
     surface = Color(0xFF111412), onSurface = Color(0xFFE1E3DF), background = Color(0xFF111412), onBackground = Color(0xFFE1E3DF),
     surfaceContainerLow = Color(0xFF191C1A), surfaceContainer = Color(0xFF1D201E), surfaceContainerHigh = Color(0xFF282B28),
-    error = Color(0xFFFFB4AB),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
 )
+
+/** Never dynamic: the next manoeuvre looks the same on every phone, day and night. */
+object GuidanceColors { val background = Color(0xFF0F5C45); val text = Color.White }
 
 object RouteColors {
     fun selected(dark: Boolean) = if (dark) "#7DB7F5" else "#1A73C7"

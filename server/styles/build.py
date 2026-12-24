@@ -8,16 +8,16 @@ import json
 import pathlib
 
 LIGHT = dict(
-    land="#f5f3ee", water="#a9d3e8", wood="#cfe3c4", grass="#dcebd0", sand="#f1e6c8", urban="#eeebe4",
-    building="#e2ddd3", building_line="#d3ccbf", motorway="#f2a65a", motorway_case="#cf7f33",
-    primary="#f9d58b", primary_case="#d9ae58", road="#ffffff", road_case="#d5d0c6", path="#bcae98",
-    rail="#b5b1a9", border="#a08fae", text="#2f3437", text_soft="#5c6468", halo="#ffffff", water_text="#2b6684",
+    land="#f3f4f1", water="#9fd0ea", wood="#c9e4bf", grass="#d9ecd0", sand="#f5ebcf", urban="#eeefec",
+    building="#e3e4e0", building_line="#d3d5d0", motorway="#f4a95f", motorway_case="#d98a3c",
+    primary="#fbd987", primary_case="#e2b95f", road="#ffffff", road_case="#d3d6d6", path="#c9c5ba",
+    rail="#bcbfc0", border="#a08fae", text="#2b3135", text_soft="#59636a", halo="#ffffff", water_text="#22617f",
 )
 DARK = dict(
-    land="#15191c", water="#0e2a3a", wood="#1a2a20", grass="#1b2a1f", sand="#2a2720", urban="#1a1f22",
-    building="#22282c", building_line="#2c3438", motorway="#b56f2c", motorway_case="#5d3a1a",
-    primary="#7d6636", primary_case="#463a22", road="#39424a", road_case="#1f2529", path="#4d4a42",
-    rail="#454b50", border="#6d5f7c", text="#e6e9ea", text_soft="#a9b2b6", halo="#15191c", water_text="#7fb4cf",
+    land="#171c20", water="#0f3146", wood="#1c3023", grass="#1e3226", sand="#2b2821", urban="#1b2125",
+    building="#242b30", building_line="#2e373d", motorway="#b87431", motorway_case="#5f3d1c",
+    primary="#84693a", primary_case="#493d25", road="#3b454d", road_case="#20272b", path="#414341",
+    rail="#454d53", border="#75668a", text="#e8ebec", text_soft="#abb5ba", halo="#171c20", water_text="#86bbd6",
 )
 
 REGULAR, BOLD = ["Noto Sans Regular"], ["Noto Sans Bold"]
@@ -67,9 +67,11 @@ def layers(c):
         fill("park", "park", c["grass"], paint={"fill-opacity": 0.5}),
         fill("water", "water", c["water"], ["!=", ["get", "brunnel"], "tunnel"]),
         line("waterway", "waterway", c["water"], width(8, 0.5, 14, 2, 18, 8), ["!=", ["get", "brunnel"], "tunnel"]),
-        fill("building", "building", c["building"], minzoom=14, paint={"fill-outline-color": c["building_line"]}),
-        line("rail", "transportation", c["rail"], width(11, 0.5, 18, 3), is_in("rail", "transit"), minzoom=11),
-        line("path", "transportation", c["path"], width(14, 0.7, 18, 3), is_in("path", "track"), minzoom=14,
+        fill("building", "building", c["building"], minzoom=14,
+             paint={"fill-outline-color": c["building_line"], "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, 1]}),
+        line("rail", "transportation", c["rail"], width(11, 0.5, 18, 3), ["all", is_in("rail", "transit"), ["!=", ["get", "brunnel"], "tunnel"]],
+             minzoom=11),
+        line("path", "transportation", c["path"], width(15, 0.6, 18, 2.5), is_in("path", "track"), minzoom=15,
              paint={"line-dasharray": [2, 1.5]}),
     ]
     roads = [
@@ -85,13 +87,21 @@ def layers(c):
         for name, classes, key, minzoom, stops in roads:
             flt = ["all", where, is_in(*classes)]
             wide = [v + 1.6 if i % 2 else v for i, v in enumerate(stops)]
-            faded = {"line-opacity": 0.5} if part == "tunnel" else {}
+            faded = {"line-opacity": 0.35} if part == "tunnel" else {}
             cap = {"line-cap": "butt", "line-join": "round"} if part else {"line-cap": "round", "line-join": "round"}
             cases.append(line(f"road-{name}{suffix}-case", "transportation", c[key + "_case"], width(*wide), flt,
                               minzoom=minzoom, paint=faded, layout=cap))
             fills.append(line(f"road-{name}{suffix}", "transportation", c[key], width(*stops), flt,
                               minzoom=minzoom, paint=faded, layout=cap))
         out += cases + fills
+    # Hidden until the phone asks for it.
+    height = ["coalesce", ["get", "render_height"], 5]
+    out.append({
+        "id": "building-3d", "type": "fill-extrusion", "source": "map", "source-layer": "building", "minzoom": 15,
+        "layout": {"visibility": "none"},
+        "paint": {"fill-extrusion-color": c["building"], "fill-extrusion-opacity": 0.85, "fill-extrusion-height": height,
+                  "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0]},
+    })
     along = {"symbol-placement": "line", "text-rotation-alignment": "map"}
     out += [
         line("border", "boundary", c["border"], width(3, 0.6, 12, 2),

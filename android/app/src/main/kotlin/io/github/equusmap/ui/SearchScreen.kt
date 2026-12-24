@@ -2,6 +2,7 @@ package io.github.equusmap.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,7 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.dp
 import io.github.equusmap.Load
 import io.github.equusmap.MainViewModel
 import io.github.equusmap.R
@@ -75,19 +78,19 @@ fun SearchScreen(model: MainViewModel, state: UiState, data: AppData, hasPositio
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().imePadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconAction(R.drawable.ic_back, R.string.back, onClick = model::closeSearch)
-                TextField(
-                    state.query, model::type, Modifier.weight(1f).focusRequester(focus), singleLine = true,
-                    placeholder = { Text(stringResource(hint)) },
-                    trailingIcon = { if (state.query.isNotEmpty()) IconAction(R.drawable.ic_close, R.string.clear) { model.type("") } },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                    ),
-                )
-            }
+            TextField(
+                state.query, model::type, Modifier.padding(horizontal = Space.l, vertical = Space.s).fillMaxWidth().focusRequester(focus), singleLine = true,
+                placeholder = { Text(stringResource(hint)) },
+                leadingIcon = { IconAction(R.drawable.ic_back, R.string.back, onClick = model::closeSearch) },
+                trailingIcon = { if (state.query.isNotEmpty()) IconAction(R.drawable.ic_close, R.string.clear) { model.type("") } },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                ),
+            )
             if (state.results == Load.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (val results = state.results) {
                 is Load.Failed -> ProblemMessage(results.problem) { model.type(state.query) }
@@ -130,7 +133,9 @@ fun Entry(@DrawableRes icon: Int, title: String, detail: String, trailing: (@Com
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = detail.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
-        leadingContent = { AppIcon(icon) },
+        leadingContent = {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) { AppIcon(icon, Modifier.padding(Space.s).size(24.dp)) }
+        },
         trailingContent = trailing,
         modifier = Modifier.clickable(onClick = onClick),
     )

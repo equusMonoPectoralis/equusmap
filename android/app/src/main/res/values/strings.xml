@@ -55,7 +55,11 @@
 
     <string name="settings">Settings</string>
     <string name="locate">Show my position</string>
-    <string name="layers">Map colours</string>
+    <string name="layers">Map layers</string>
+    <string name="show_places">Shops and places</string>
+    <string name="show_places_text">Names of places when you zoom in</string>
+    <string name="show_3d">Buildings in 3D</string>
+    <string name="show_3d_text">Tilt the map with two fingers to see their height</string>
     <string name="directions">Directions</string>
     <string name="attribution">© OpenStreetMap contributors © OpenMapTiles</string>
     <string name="map_description">Map. Long press to choose a point.</string>
@@ -123,7 +127,7 @@
     <string name="test_connection">Test the connection</string>
     <string name="disconnect">Disconnect this phone</string>
     <string name="disconnect_text">The app forgets your server. Your saved places stay on this phone.</string>
-    <string name="theme_system">Automatic</string>
+    <string name="theme_system">Auto</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="keep_recents">Remember recent searches</string>

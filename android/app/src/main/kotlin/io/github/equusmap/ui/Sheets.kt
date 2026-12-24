@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -22,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -37,9 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.equusmap.Load
@@ -57,6 +64,7 @@ import io.github.equusmap.ui.theme.Space
 import java.util.UUID
 import uniffi.ferrostar.ManeuverModifier
 import uniffi.ferrostar.ManeuverType
+import uniffi.ferrostar.Route
 import uniffi.ferrostar.RouteStep
 
 @Composable
@@ -64,7 +72,7 @@ fun ColumnScope.PlaceSheet(model: MainViewModel, data: AppData, place: Place) {
     val saved = data.visibleFavorites.find { it.place.isSameSpot(place) }
     var saving by rememberSaveable(place.lat, place.lon) { mutableStateOf(false) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Text(place.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        Text(place.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         if (place.detail.isNotEmpty()) Text(place.detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (saved != null) Text(stringResource(R.string.saved_as, saved.title()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -116,15 +124,23 @@ private fun SaveDialog(place: Place, saved: Favorite?, onClose: () -> Unit, onSa
     )
 }
 
+/** Start and destination: takes the place of the search bar while a route is shown. */
+@Composable
+fun RouteFields(model: MainViewModel, panel: Panel.Directions, onClose: () -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, shadowElevation = 4.dp, color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.padding(vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_back, R.string.close, Modifier.padding(horizontal = Space.xs), onClose)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                End(R.drawable.ic_locate, R.string.from, panel.from?.name ?: stringResource(R.string.your_position)) { model.openSearch(SearchFor.FROM) }
+                End(R.drawable.ic_place, R.string.to, panel.to?.name ?: stringResource(R.string.search_to)) { model.openSearch(SearchFor.TO) }
+            }
+            IconAction(R.drawable.ic_swap, R.string.swap, Modifier.padding(horizontal = Space.xs), model::swap)
+        }
+    }
+}
+
 @Composable
 fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Directions, onLocate: () -> Unit, onStart: () -> Unit) {
-    Row(Modifier.padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            End(R.drawable.ic_locate, R.string.from, panel.from?.name ?: stringResource(R.string.your_position)) { model.openSearch(SearchFor.FROM) }
-            End(R.drawable.ic_place, R.string.to, panel.to?.name ?: stringResource(R.string.search_to)) { model.openSearch(SearchFor.TO) }
-        }
-        IconAction(R.drawable.ic_swap, R.string.swap, onClick = model::swap)
-    }
     if (state.waitingForPosition) {
         Message(R.drawable.ic_locate, stringResource(R.string.waiting_position), action = stringResource(R.string.locate), onAction = onLocate)
         return
@@ -136,21 +152,11 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
         }
         is Load.Failed -> ProblemMessage(routes.problem) { model.computeRoute() }
         is Load.Ready -> {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                routes.value.forEachIndexed { i, route ->
-                    FilterChip(
-                        i == panel.selected, { model.select(i) }, modifier = Modifier.heightIn(min = 56.dp),
-                        label = {
-                            Column {
-                                Text(stringResource(R.string.route_summary, durationText(route.durationSeconds), distanceText(route.distance)), style = MaterialTheme.typography.titleMedium)
-                                Text(if (i == 0) stringResource(R.string.fastest) else stringResource(R.string.alternative, i), style = MaterialTheme.typography.labelMedium)
-                            }
-                        },
-                    )
-                }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                routes.value.forEachIndexed { i, route -> RouteCard(route, i, i == panel.selected) { model.select(i) } }
             }
             if (panel.from == null) Button({ onStart() }, Modifier.padding(horizontal = Space.l).fillMaxWidth().heightIn(min = 56.dp)) {
-                AppIcon(R.drawable.ic_turn_straight); Text(stringResource(R.string.start), Modifier.padding(start = Space.s), style = MaterialTheme.typography.titleMedium)
+                AppIcon(R.drawable.ic_navigate); Text(stringResource(R.string.start), Modifier.padding(start = Space.s), style = MaterialTheme.typography.titleMedium)
             }
             HorizontalDivider(Modifier.padding(top = Space.m))
             val steps = routes.value.getOrNull(panel.selected)?.steps.orEmpty()
@@ -169,13 +175,28 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
 }
 
 @Composable
+private fun RouteCard(route: Route, index: Int, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        selected, onClick, Modifier.widthIn(min = 148.dp).semantics { role = Role.RadioButton }, shape = RoundedCornerShape(20.dp),
+        color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh, contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
+    ) {
+        Column(Modifier.padding(horizontal = Space.l, vertical = Space.m)) {
+            Text(durationText(route.durationSeconds), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(distanceText(route.distance), style = MaterialTheme.typography.bodyMedium)
+            Text(if (index == 0) stringResource(R.string.fastest) else stringResource(R.string.alternative, index), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
 private fun End(@DrawableRes icon: Int, label: Int, text: String, onClick: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
         Row(
             Modifier.clickable(onClickLabel = stringResource(label), onClick = onClick).fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppIcon(icon, Modifier.size(20.dp), stringResource(label))
+            Icon(painterResource(icon), stringResource(label), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
             Text(text, Modifier.padding(start = Space.m), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

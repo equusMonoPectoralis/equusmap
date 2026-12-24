@@ -9,33 +9,41 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,10 +54,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.equusmap.Load
@@ -60,7 +73,6 @@ import io.github.equusmap.SearchFor
 import io.github.equusmap.UiState
 import io.github.equusmap.data.AppData
 import io.github.equusmap.data.FavoriteKind
-import io.github.equusmap.data.ThemeChoice
 import io.github.equusmap.map.MapCanvas
 import io.github.equusmap.map.MapContent
 import io.github.equusmap.map.MapEvents
@@ -94,6 +106,8 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
     val position by model.position.collectAsStateWithLifecycle()
     var bottom by remember { mutableIntStateOf(0) }
     var start by remember { mutableIntStateOf(0) }
+    var header by remember { mutableIntStateOf(0) }
+    var layers by rememberSaveable { mutableStateOf(false) }
     var explainLocation by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -140,7 +154,7 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
             var hidden by remember { mutableStateOf(0 to 0) }
             MapCanvas(
                 MapContent(
-                    styleUrl = client.styleUrl(dark), dark = dark, region = (state.region as? Load.Ready)?.value,
+                    styleUrl = client.styleUrl(dark), dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
                     pin = Point(g.destination.lat, g.destination.lon), routes = listOf(g.line), location = g.location ?: position,
                     tracking = if (state.following) Tracking.DRIVING else Tracking.NONE, overview = overview,
                     top = WindowTop() + hidden.first, bottom = hidden.second, start = if (landscape) WindowSide(left = true) + with(density) { SidePanel.roundToPx() } else 0, end = WindowSide(left = false),
@@ -165,10 +179,10 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
         val pin = (panel as? Panel.Spot)?.place ?: directions?.to
         MapCanvas(
             MapContent(
-                styleUrl = client.styleUrl(dark), dark = dark, region = (state.region as? Load.Ready)?.value,
+                styleUrl = client.styleUrl(dark), dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
                 pin = pin?.let { Point(it.lat, it.lon) }, routes = lines, selected = directions?.selected ?: 0,
                 location = position, tracking = if (state.following) Tracking.NORTH else Tracking.NONE,
-                top = WindowTop() + with(density) { 88.dp.roundToPx() }, bottom = bottom, start = start, end = WindowSide(left = false),
+                top = header, compassTop = header + with(density) { 60.dp.roundToPx() }, bottom = bottom, start = start, end = WindowSide(left = false),
             ),
             remember(model) {
                 object : MapEvents {
@@ -188,16 +202,15 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
                 Modifier.align(Alignment.BottomEnd).padding(Space.l),
                 horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Space.m),
             ) {
-                SmallFloatingActionButton({ model.update { it.copy(theme = if (dark) ThemeChoice.LIGHT else ThemeChoice.DARK) } }) {
-                    AppIcon(R.drawable.ic_layers, description = stringResource(R.string.layers))
-                }
-                FloatingActionButton(::locate, containerColor = MaterialTheme.colorScheme.surface) {
-                    AppIcon(R.drawable.ic_locate, description = stringResource(R.string.locate))
-                }
+                MapButton(
+                    R.drawable.ic_locate, R.string.locate, 56.dp,
+                    if (state.following) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, ::locate,
+                )
                 if (panel == Panel.None) {
-                    FloatingActionButton({ model.directions(null, null) }) {
-                        AppIcon(R.drawable.ic_route, description = stringResource(R.string.directions))
-                    }
+                    FloatingActionButton(
+                        { model.directions(null, null) }, Modifier.size(64.dp), shape = RoundedCornerShape(20.dp),
+                        containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) { AppIcon(R.drawable.ic_route, Modifier.size(28.dp), stringResource(R.string.directions)) }
                 }
             }
         }
@@ -205,38 +218,38 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
         if (panel != Panel.None) {
             val covered = { b: Int, s: Int -> bottom = b; start = s }
             when (panel) {
-                is Panel.Spot -> AppSheet("spot", wide, SheetHeight.SUMMARY, covered) { PlaceSheet(model, data, panel.place) }
-                is Panel.Directions -> AppSheet("route", wide, SheetHeight.HALF, covered) { RouteSheet(model, state, panel, ::locate, ::startNavigation) }
+                is Panel.Spot -> AppSheet("spot", wide, header, SheetHeight.SUMMARY, covered) { PlaceSheet(model, data, panel.place) }
+                is Panel.Directions -> AppSheet("route", wide, header, SheetHeight.HALF, covered) { RouteSheet(model, state, panel, ::locate, ::startNavigation) }
                 Panel.None -> Unit
             }
         }
 
-        Column(Modifier.safeDrawingPadding().padding(horizontal = Space.l, vertical = Space.s).widthIn(max = 560.dp).fillMaxWidth()) {
-            Surface(
-                { model.openSearch(SearchFor.EXPLORE) }, Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                shape = MaterialTheme.shapes.extraLarge, shadowElevation = 3.dp, color = MaterialTheme.colorScheme.surface,
-            ) {
-                Row(Modifier.padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(R.drawable.ic_search)
-                    Text(
-                        (panel as? Panel.Spot)?.place?.name ?: stringResource(R.string.search_hint),
-                        Modifier.weight(1f).padding(horizontal = Space.m), maxLines = 1, style = MaterialTheme.typography.bodyLarge,
-                    )
-                    if (panel == Panel.None) IconAction(R.drawable.ic_settings, R.string.settings) { onPage(Page.SETTINGS) }
-                    else IconAction(R.drawable.ic_close, R.string.close) { model.show(Panel.None) }
+        val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+        Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.onSizeChanged { header = it.height }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = Space.s)) {
+                Box(sides.padding(horizontal = Space.l).widthIn(max = if (wide && panel != Panel.None) 360.dp else 560.dp)) {
+                    if (directions != null) RouteFields(model, directions) { model.show(Panel.None) }
+                    else SearchBar((panel as? Panel.Spot)?.place?.name, { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) }) { model.show(Panel.None) }
                 }
+                // The row scrolls under the edges of the screen instead of being cut before them.
+                if (panel == Panel.None) Shortcuts(model, data) { onPage(Page.FAVORITES) }
             }
-            if (panel == Panel.None) Shortcuts(model, data) { onPage(Page.FAVORITES) }
-            (state.region as? Load.Failed)?.let {
-                Surface(Modifier.padding(top = Space.s), shape = MaterialTheme.shapes.medium, shadowElevation = 3.dp) {
-                    ProblemMessage(it.problem) { model.loadRegion() }
+            Row(sides.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                Box(Modifier.weight(1f)) {
+                    (state.region as? Load.Failed)?.let {
+                        Surface(Modifier.widthIn(max = 480.dp), shape = MaterialTheme.shapes.medium, shadowElevation = 3.dp) {
+                            ProblemMessage(it.problem) { model.loadRegion() }
+                        }
+                    }
                 }
+                MapButton(R.drawable.ic_layers, R.string.layers, 48.dp) { layers = true }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
         if (state.search != null) SearchScreen(model, state, data, position != null)
     }
 
+    if (layers) LayersSheet(data, model::update) { layers = false }
     if (explainLocation) {
         AlertDialog(
             onDismissRequest = { explainLocation = false },
@@ -255,7 +268,7 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
 }
 
 @Composable
-private fun WindowTop(): Int = androidx.compose.foundation.layout.WindowInsets.safeDrawing.getTop(LocalDensity.current)
+private fun WindowTop(): Int = WindowInsets.safeDrawing.getTop(LocalDensity.current)
 
 @Composable
 fun Attribution(modifier: Modifier) = Surface(modifier, shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), contentColor = MaterialTheme.colorScheme.onSurface) {
@@ -264,30 +277,66 @@ fun Attribution(modifier: Modifier) = Surface(modifier, shape = MaterialTheme.sh
 
 @Composable
 private fun WindowSide(left: Boolean): Int {
-    val insets = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+    val insets = WindowInsets.safeDrawing
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     return if (left) insets.getLeft(density, direction) else insets.getRight(density, direction)
 }
 
+/** Round button on the map. */
+@Composable
+private fun MapButton(@DrawableRes icon: Int, @StringRes label: Int, size: Dp, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) {
+    Surface(onClick, Modifier.size(size), shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = tint, shadowElevation = 4.dp) {
+        Box(contentAlignment = Alignment.Center) { AppIcon(icon, description = stringResource(label)) }
+    }
+}
+
+@Composable
+private fun SearchBar(place: String?, onSearch: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
+    Surface(
+        onSearch, Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = MaterialTheme.shapes.extraLarge, shadowElevation = 4.dp, color = MaterialTheme.colorScheme.surface,
+    ) {
+        Row(Modifier.padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_search), null, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                place ?: stringResource(R.string.search_hint), Modifier.weight(1f).padding(horizontal = Space.m),
+                color = if (place == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
+            )
+            if (place == null) IconAction(R.drawable.ic_settings, R.string.settings, onClick = onSettings)
+            else IconAction(R.drawable.ic_close, R.string.close, onClick = onClose)
+        }
+    }
+}
+
 @Composable
 private fun Shortcuts(model: MainViewModel, data: AppData, onFavorites: () -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .padding(horizontal = Space.l, vertical = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
+    ) {
         for ((kind, icon, labels) in listOf(
             Triple(FavoriteKind.HOME, R.drawable.ic_home, R.string.home to R.string.set_home),
             Triple(FavoriteKind.WORK, R.drawable.ic_work, R.string.work to R.string.set_work),
         )) {
             val saved = data.visibleFavorites.find { it.kind == kind }
-            AssistChip(
-                { if (saved != null) model.directions(null, saved.place) else model.openSearch(if (kind == FavoriteKind.HOME) SearchFor.HOME else SearchFor.WORK) },
-                { Text(stringResource(if (saved != null) labels.first else labels.second)) },
-                leadingIcon = { AppIcon(icon, Modifier.heightIn(max = 18.dp)) },
-                colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface),
-            )
+            Shortcut(icon, if (saved != null) labels.first else labels.second) {
+                if (saved != null) model.directions(null, saved.place) else model.openSearch(if (kind == FavoriteKind.HOME) SearchFor.HOME else SearchFor.WORK)
+            }
         }
-        AssistChip(
-            onFavorites, { Text(stringResource(R.string.saved_places)) }, leadingIcon = { AppIcon(R.drawable.ic_star, Modifier.heightIn(max = 18.dp)) },
-            colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface),
-        )
+        Shortcut(R.drawable.ic_star, R.string.saved_places, onFavorites)
+    }
+}
+
+/** The visible pill is 36 dp high; its touch area is 48 dp. */
+@Composable
+private fun Shortcut(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
+    Surface(onClick, Modifier.minimumInteractiveComponentSize(), shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+        Row(Modifier.heightIn(min = 36.dp).padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+        }
     }
 }

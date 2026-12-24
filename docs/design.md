@@ -14,6 +14,7 @@ Android 12 and later use the phone's dynamic colours. Otherwise:
 | surface | #F8FAF6 | #111412 | Sheets, bars |
 | onSurface | #191C1A | #E1E3DF | Text |
 | route | #1A73C7 | #7DB7F5 | Selected route; never dynamic |
+| guidance | #0F5C45 | #0F5C45 | Next manoeuvre, white text; never dynamic |
 | routeAlternative | #7D8B96 | #64717B | Other routes |
 | error | #BA1A1A | #FFB4AB | Errors |
 
@@ -27,7 +28,9 @@ Map colours live in `server/styles/build.py`.
 
 ## Layout
 
-- The map fills the screen. The search bar floats at the top; position, layers and route buttons sit bottom right, near the thumb.
+- The map fills the screen. The search bar floats at the top, with the layers button below it on the right. Position and route buttons sit bottom right, near the thumb.
+- While a route is shown, its start and destination take the place of the search bar.
+- The layers button opens a panel: map colours, shops and places, buildings in 3D.
 - Sheets have three heights: summary, half, full. From 840 dp wide, they become a side panel.
 - Navigation shows the manoeuvre on top (left in landscape), arrival time and distance at the bottom, and only three buttons: mute, overview, stop.
 

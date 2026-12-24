@@ -27,6 +27,10 @@ data class Favorite(
 @Serializable
 data class Trip(val id: String, val startedAt: Long, val endedAt: Long, val destination: Place, val meters: Double, val sent: Boolean = false)
 
+/** What the map shows besides roads and names. */
+@Serializable
+data class MapOptions(val places: Boolean = true, val buildings3d: Boolean = false)
+
 enum class ThemeChoice { SYSTEM, LIGHT, DARK }
 
 /** Everything the app remembers. Private choices are off until the user turns them on. */
@@ -36,6 +40,7 @@ data class AppData(
     /** Device token, encrypted with a key that never leaves the phone's keystore. */
     val sealedToken: String? = null,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
+    val mapOptions: MapOptions = MapOptions(),
     val keepRecents: Boolean = true,
     val recents: List<Place> = emptyList(),
     val favorites: List<Favorite> = emptyList(),

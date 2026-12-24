@@ -1,6 +1,7 @@
 package io.github.equusmap.map
 
 import android.annotation.SuppressLint
+import android.content.res.Resources
 import android.graphics.RectF
 import android.location.Location
 import androidx.compose.runtime.Composable
@@ -14,10 +15,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.res.ResourcesCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.equusmap.R
+import io.github.equusmap.data.MapOptions
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Region
 import io.github.equusmap.ui.theme.RouteColors
@@ -35,10 +40,10 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory as P
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -52,6 +57,7 @@ data class MapContent(
     val styleUrl: String,
     val dark: Boolean,
     val region: Region?,
+    val options: MapOptions = MapOptions(),
     val pin: Point? = null,
     val routes: List<List<Point>> = emptyList(),
     val selected: Int = 0,
@@ -61,6 +67,8 @@ data class MapContent(
     val overview: Int = 0,
     /** Pixels hidden by bars and sheets. */
     val top: Int = 0,
+    /** Where the compass goes; just below [top] unless a button is already there. */
+    val compassTop: Int = top,
     val bottom: Int = 0,
     val start: Int = 0,
     val end: Int = 0,
@@ -78,14 +86,18 @@ interface MapEvents {
 @Composable
 fun MapCanvas(content: MapContent, events: MapEvents, description: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val res = LocalResources.current
     val listener by rememberUpdatedState(events)
     var saved by rememberSaveable { mutableStateOf<CameraPosition?>(null) }
     var placed by rememberSaveable { mutableStateOf(false) }
+    // A new view starts on the whole world: that must not replace the position to restore.
+    var restored by remember { mutableStateOf(false) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     val view = remember {
         val options = MapLibreMapOptions.createFromAttributes(context).textureMode(false)
             .logoEnabled(false).attributionEnabled(false).compassEnabled(true)
+            .compassImage(ResourcesCompat.getDrawable(res, R.drawable.map_compass, null))
         MapView(context, options).apply {
             onCreate(null)
             getMapAsync { m ->
@@ -99,7 +111,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
                     index != null
                 }
                 m.addOnCameraIdleListener {
-                    if (placed) saved = m.cameraPosition
+                    if (restored) saved = m.cameraPosition
                     m.cameraPosition.target?.let { listener.onMoved(Point(it.latitude, it.longitude)) }
                 }
                 map = m
@@ -112,15 +124,15 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
     val m = map ?: return
     LaunchedEffect(m, content.styleUrl) {
         style = null
-        m.setStyle(Style.Builder().fromUri(content.styleUrl)) { loaded -> prepare(loaded, content.dark); style = loaded }
+        m.setStyle(Style.Builder().fromUri(content.styleUrl)) { loaded -> prepare(res, loaded, content.dark); style = loaded }
     }
     val driving = content.tracking == Tracking.DRIVING
-    LaunchedEffect(m, content.top, content.bottom, content.start, content.end, driving) {
+    LaunchedEffect(m, content.top, content.bottom, content.start, content.end, content.compassTop, driving) {
         // While driving, the road ahead matters more than the road behind.
         val ahead = if (driving) ((view.height - content.top - content.bottom) * 0.35f).toInt().coerceAtLeast(0) else 0
         m.setPadding(content.start, content.top + ahead, content.end, content.bottom)
-        val margin = (12 * context.resources.displayMetrics.density).toInt()
-        m.uiSettings.setCompassMargins(margin, content.top + margin, content.end + margin, margin)
+        val margin = (12 * res.displayMetrics.density).toInt()
+        m.uiSettings.setCompassMargins(margin, content.compassTop + margin, content.end + margin, margin)
     }
     LaunchedEffect(m, content.region) {
         val r = content.region ?: return@LaunchedEffect
@@ -128,9 +140,17 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         if (placed && position != null) m.cameraPosition = CameraPosition.Builder(position).padding(null).build()
         else m.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(r.north, r.east, r.south, r.west), 0))
         placed = true
+        restored = true
     }
     val ready = style ?: return
-    LaunchedEffect(ready, content.pin, content.bottom, content.start) {
+    LaunchedEffect(ready, content.options) {
+        // An older server may not know these layers.
+        fun show(layer: String, on: Boolean) { ready.getLayer(layer)?.setProperties(P.visibility(if (on) Property.VISIBLE else Property.NONE)) }
+        show("poi", content.options.places)
+        show("building", !content.options.buildings3d || ready.getLayer("building-3d") == null)
+        show("building-3d", content.options.buildings3d)
+    }
+    LaunchedEffect(ready, content.pin, content.top, content.bottom, content.start) {
         ready.getSourceAs<GeoJsonSource>(PIN)?.setGeoJson(
             FeatureCollection.fromFeatures(listOfNotNull(content.pin?.let { Feature.fromGeometry(it.geo()) })),
         )
@@ -148,11 +168,15 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         }
         ready.getSourceAs<GeoJsonSource>(ROUTES)?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
-    LaunchedEffect(ready, content.routes, content.overview, content.bottom, content.start) {
+    LaunchedEffect(ready, content.routes, content.overview, content.top, content.bottom, content.start) {
         val all = content.routes.flatten()
         if (all.size > 1 && content.tracking == Tracking.NONE) {
             val bounds = LatLngBounds.Builder().includes(all.map { LatLng(it.lat, it.lon) }).build()
-            m.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, (40 * context.resources.displayMetrics.density).toInt()))
+            // This padding replaces the one of the map, so it must include what bars and sheets hide.
+            val margin = (40 * res.displayMetrics.density).toInt()
+            m.animateCamera(
+                CameraUpdateFactory.newLatLngBounds(bounds, content.start + margin, content.top + margin, content.end + margin, content.bottom + margin),
+            )
         }
     }
     ShowLocation(m, ready, content) { listener.onTrackingLost() }
@@ -162,13 +186,18 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
 @Composable
 private fun ShowLocation(map: MapLibreMap, style: Style, content: MapContent, onLost: () -> Unit) {
     val context = LocalContext.current
+    val res = LocalResources.current
     val lost by rememberUpdatedState(onLost)
     val hasLocation = content.location != null
     LaunchedEffect(style, hasLocation) {
         if (!hasLocation) return@LaunchedEffect
         map.locationComponent.activateLocationComponent(
             LocationComponentActivationOptions.builder(context, style).useDefaultLocationEngine(false)
-                .locationComponentOptions(LocationComponentOptions.builder(context).trackingGesturesManagement(true).build()).build(),
+                .locationComponentOptions(
+                    LocationComponentOptions.builder(context).trackingGesturesManagement(true)
+                        .foregroundDrawable(R.drawable.map_position).gpsDrawable(R.drawable.map_driving).bearingDrawable(R.drawable.map_heading)
+                        .foregroundTintColor(null).bearingTintColor(null).accuracyColor(res.getColor(R.color.position, null)).accuracyAlpha(0.14f).build(),
+                ).build(),
         )
         map.locationComponent.isLocationComponentEnabled = true
     }
@@ -226,7 +255,7 @@ private const val PIN = "app-pin"
 private fun Point.geo() = org.maplibre.geojson.Point.fromLngLat(lon, lat)
 
 /** Adds the app's own layers: routes below the names, the pin above everything. */
-private fun prepare(style: Style, dark: Boolean) {
+private fun prepare(res: Resources, style: Style, dark: Boolean) {
     style.addSource(GeoJsonSource(ROUTES))
     style.addSource(GeoJsonSource(PIN))
     val selected = Expression.get("selected")
@@ -240,12 +269,13 @@ private fun prepare(style: Style, dark: Boolean) {
         .withProperties(order, P.lineColor(pick(RouteColors.outline(dark), RouteColors.alternative(dark))), width(3f), *round)
     val line = LineLayer(ROUTES, ROUTES)
         .withProperties(order, P.lineColor(pick(RouteColors.selected(dark), RouteColors.alternative(dark))), width(0f), *round)
-    val firstLabel = style.layers.firstOrNull { it is org.maplibre.android.style.layers.SymbolLayer }?.id
+    val firstLabel = style.layers.firstOrNull { it is SymbolLayer }?.id
     if (firstLabel != null) { style.addLayerBelow(outline, firstLabel); style.addLayerBelow(line, firstLabel) }
     else { style.addLayer(outline); style.addLayer(line) }
+    style.addImage(PIN, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_pin, null)))
     style.addLayer(
-        CircleLayer(PIN, PIN).withProperties(
-            P.circleRadius(9f), P.circleColor("#C2410C"), P.circleStrokeColor("#FFFFFF"), P.circleStrokeWidth(3f),
+        SymbolLayer(PIN, PIN).withProperties(
+            P.iconImage(PIN), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
         ),
     )
 }

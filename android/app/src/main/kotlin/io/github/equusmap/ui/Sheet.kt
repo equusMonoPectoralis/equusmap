@@ -10,14 +10,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -43,15 +47,16 @@ enum class SheetHeight { SUMMARY, HALF, FULL }
 
 /**
  * Bottom sheet with three heights, or a side panel on wide screens.
+ * [header] is the height in pixels of what floats above it.
  * [onCovered] receives the pixels hidden at the bottom and at the start of the map.
  */
 @Composable
-fun AppSheet(key: Any, wide: Boolean, initial: SheetHeight, onCovered: (bottom: Int, start: Int) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun AppSheet(key: Any, wide: Boolean, header: Int, initial: SheetHeight, onCovered: (bottom: Int, start: Int) -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val density = LocalDensity.current
     if (wide) {
         LaunchedEffect(key) { onCovered(0, with(density) { 392.dp.roundToPx() }) }
         Surface(
-            Modifier.safeDrawingPadding().padding(start = Space.l, top = 88.dp, bottom = Space.l).width(360.dp).fillMaxHeight(),
+            Modifier.padding(top = with(density) { header.toDp() }).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Bottom)).padding(start = Space.l, top = Space.m, bottom = Space.l).width(360.dp).fillMaxHeight(),
             shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 3.dp,
         ) { Column(Modifier.padding(top = Space.l), content = content) }
         return
