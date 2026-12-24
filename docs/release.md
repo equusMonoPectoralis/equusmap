@@ -20,9 +20,9 @@ Never paste a secret in an issue, a chat or a commit.
 ## Each time
 
 1. Update `versionName` and `versionCode` in `android/app/build.gradle.kts`, `CHANGELOG.md` with the date, and `fastlane/metadata/android/*/changelogs/CODE.txt` (500 characters at most). Merge when CI is green.
-2. `git tag v0.2.0 && git push origin v0.2.0`
+2. `git tag v0.3.0 && git push origin v0.3.0`
 3. In the Actions tab, approve twice: the signature of the APK files, then the publication of the image. The release page comes last, so a failure never leaves a page without its files.
-4. Install from the release files in an empty folder: `server/testdata/smoke.sh equusmonopectoralis/equusmap-server 0.2.0`
+4. Install from the release files in an empty folder: `server/testdata/smoke.sh equusmonopectoralis/equusmap-server 0.3.0`
 
 A published version is never replaced. If it is wrong, publish the next one.
 

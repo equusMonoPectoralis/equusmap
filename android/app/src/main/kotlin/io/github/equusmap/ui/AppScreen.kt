@@ -3,6 +3,7 @@ package io.github.equusmap.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,6 +14,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +71,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.equusmap.Load
 import io.github.equusmap.MainViewModel
 import io.github.equusmap.Panel
+import io.github.equusmap.Picking
 import io.github.equusmap.R
 import io.github.equusmap.SearchFor
 import io.github.equusmap.UiState
@@ -81,6 +84,7 @@ import io.github.equusmap.map.MapLeg
 import io.github.equusmap.map.Mark
 import io.github.equusmap.map.STOP
 import io.github.equusmap.map.Tracking
+import io.github.equusmap.navigation.Guidance
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
 import io.github.equusmap.net.line
@@ -126,6 +130,49 @@ fun AppScreen(model: MainViewModel, dark: Boolean) {
     }
 }
 
+/** The map that turns with the road, under the instructions. */
+@Composable
+private fun BoxScope.GuidanceMap(model: MainViewModel, state: UiState, data: AppData, g: Guidance, position: Location?, style: String?, dark: Boolean, offline: Boolean, landscape: Boolean) {
+    var hidden by remember { mutableStateOf(0 to 0) }
+    val density = LocalDensity.current
+    var overview by remember { mutableIntStateOf(0) }
+    MapCanvas(
+        MapContent(
+            style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(g.mode == TravelMode.CAR), region = (state.region as? Load.Ready)?.value,
+            pin = g.destination.point, marks = g.marks, routes = listOf(g.line), location = g.location ?: position,
+            tracking = if (state.following) Tracking.DRIVING else Tracking.NONE, overview = overview,
+            top = WindowTop() + hidden.first, bottom = hidden.second, start = if (landscape) WindowSide(left = true) + with(density) { SidePanel.roundToPx() } else 0, end = WindowSide(left = false),
+        ),
+        remember(model) {
+            object : MapEvents {
+                override fun onTrackingLost() = model.follow(false)
+            }
+        },
+        stringResource(R.string.map_description), Modifier.fillMaxSize(),
+    )
+    NavigationOverlay(
+        model.navigator, g, offline, landscape, state.following, { model.follow(true) },
+        { model.follow(false); overview++ }, { t, b -> hidden = t to b },
+    )
+}
+
+/** The map under a fixed pin, to choose a point. */
+@Composable
+private fun BoxScope.PickerMap(model: MainViewModel, state: UiState, data: AppData, picking: Picking, position: Location?, style: String?, dark: Boolean) {
+    var at by remember { mutableStateOf(model.mapCentre) }
+    val density = LocalDensity.current
+    MapCanvas(
+        MapContent(style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(false), region = (state.region as? Load.Ready)?.value, openAt = model.mapCentre, lookAt = picking.start, location = position, compassTop = WindowTop() + with(density) { 80.dp.roundToPx() }),
+        remember(model) {
+            object : MapEvents {
+                override fun onMoved(centre: Point, zoom: Double) { model.mapCentre = centre; model.mapZoom = zoom; at = centre }
+            }
+        },
+        stringResource(R.string.map_description), Modifier.fillMaxSize(),
+    )
+    PointPicker(picking, model::cancelPicking) { (at ?: picking.start)?.let(model::usePoint) }
+}
+
 @Composable
 private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark: Boolean, onPage: (Page) -> Unit) {
     val context = LocalContext.current
@@ -163,7 +210,6 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else model.navigate()
     }
-    var overview by remember { mutableIntStateOf(0) }
 
     val panel = state.panel
     val directions = panel as? Panel.Directions
@@ -193,39 +239,11 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
         val landscape = maxWidth > maxHeight
         val tall = constraints.maxHeight * 0.52f
         guidance?.let { g ->
-            var hidden by remember { mutableStateOf(0 to 0) }
-            MapCanvas(
-                MapContent(
-                    style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(g.mode == TravelMode.CAR), region = (state.region as? Load.Ready)?.value,
-                    pin = g.destination.point, marks = g.marks, routes = listOf(g.line), location = g.location ?: position,
-                    tracking = if (state.following) Tracking.DRIVING else Tracking.NONE, overview = overview,
-                    top = WindowTop() + hidden.first, bottom = hidden.second, start = if (landscape) WindowSide(left = true) + with(density) { SidePanel.roundToPx() } else 0, end = WindowSide(left = false),
-                ),
-                remember(model) {
-                    object : MapEvents {
-                        override fun onTrackingLost() = model.follow(false)
-                    }
-                },
-                stringResource(R.string.map_description), Modifier.fillMaxSize(),
-            )
-            NavigationOverlay(
-                model.navigator, g, offline, landscape, state.following, { model.follow(true) },
-                { model.follow(false); overview++ }, { t, b -> hidden = t to b },
-            )
+            GuidanceMap(model, state, data, g, position, style, dark, offline, landscape)
             return@BoxWithConstraints
         }
         state.picking?.let { picking ->
-            var at by remember { mutableStateOf(model.mapCentre) }
-            MapCanvas(
-                MapContent(style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(false), region = (state.region as? Load.Ready)?.value, openAt = model.mapCentre, lookAt = picking.start, location = position, compassTop = WindowTop() + with(density) { 80.dp.roundToPx() }),
-                remember(model) {
-                    object : MapEvents {
-                        override fun onMoved(centre: Point, zoom: Double) { model.mapCentre = centre; model.mapZoom = zoom; at = centre }
-                    }
-                },
-                stringResource(R.string.map_description), Modifier.fillMaxSize(),
-            )
-            PointPicker(picking, model::cancelPicking) { (at ?: picking.start)?.let(model::usePoint) }
+            PickerMap(model, state, data, picking, position, style, dark)
             return@BoxWithConstraints
         }
         if (panel == Panel.None) start = 0
@@ -293,7 +311,19 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             Column(Modifier.onSizeChanged { header = it.height }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = Space.s)) {
                 Box(sides.padding(horizontal = Space.l).widthIn(max = if (wide && panel != Panel.None) 360.dp else 560.dp)) {
                     if (directions != null) RouteFields(model, directions) { model.show(Panel.None) }
-                    else SearchBar(when (panel) { is Panel.Spot -> panel.place.name; is Panel.Measure -> stringResource(R.string.measure); is Panel.Reach -> stringResource(R.string.reach); else -> null }, offline || state.region is Load.Failed, overall(model.services.collectAsStateWithLifecycle().value).let { it == Overall.DOWN || it == Overall.PARTLY_DOWN }, { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) }) { model.show(Panel.None) }
+                    else {
+                        val title = when (panel) {
+                            is Panel.Spot -> panel.place.name
+                            is Panel.Measure -> stringResource(R.string.measure)
+                            is Panel.Reach -> stringResource(R.string.reach)
+                            else -> null
+                        }
+                        val health = overall(model.services.collectAsStateWithLifecycle().value)
+                        SearchBar(
+                            title, alert = offline || state.region is Load.Failed, warning = health == Overall.DOWN || health == Overall.PARTLY_DOWN,
+                            { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) },
+                        ) { model.show(Panel.None) }
+                    }
                 }
             }
             Row(sides.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {

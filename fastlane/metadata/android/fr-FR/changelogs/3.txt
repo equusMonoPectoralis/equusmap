@@ -1,0 +1,1 @@
+Cherchez une station, un restaurant ou une aire en roulant et ajoutez une étape, aussi en voiture. Lieux par type sans le serveur. Voyez et retirez les téléphones connectés à votre serveur. Fichiers deux fois plus légers, icônes plus claires, connexion plus sûre, et le faux message « code faux » a disparu.

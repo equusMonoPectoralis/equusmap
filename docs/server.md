@@ -108,7 +108,7 @@ docker compose exec api equusmap pair
 In the app, type the address and the code, or scan the QR code. A code works once and expires after 10 minutes. `pair --user NAME` creates a separate person, with separate places and trips.
 
 ```sh
-docker compose exec api equusmap devices
+docker compose exec api equusmap devices   # also in the settings of the app
 docker compose exec api equusmap revoke ID
 ```
 

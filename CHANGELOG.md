@@ -2,10 +2,25 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.3.0] - Unreleased
 
 ### Android app
+- **On the way, while driving**: a button looks for fuel, a rest area, food and more on what is left of the route. One touch makes it a stop, on the phone and in the car. A stop can be removed the same way.
+- **Kinds of places without the server**: "pharmacy" or "fuel" also works in an offline area. The area must have been downloaded from a 0.3.0 server whose addresses were prepared by that version.
+- **Connected phones**, in the settings: see which phones have access to your server, and remove a lost one.
+- The APK files are half as large: 15 MB for most phones instead of 30.
+- Fuller icons for places, and a sharp turn that looks like one.
+- Fixed: "Wrong, expired or already used code" shown although the phone was connected. The QR code was read twice.
+- Fixed: the port `:443` shown after the name of the server.
+- Fixed: a full storage could stop the app. An unreadable data file is now kept aside instead of being lost.
+- Security: a pairing link opened from another app or a web page only fills the fields, you confirm. File names given by a server are checked. Erasing the phone also erases the pieces of map already seen.
 - Screen functions that Android no longer recommends are replaced, and libraries for processors that Android no longer runs on are left out.
+
+### Server
+- Security: wrong pairing codes sent by a stranger no longer keep a right one out.
+- `/api/v1/health`, which needs no token, asks the services at most once a second.
+- A data source that stops sending is given up after two minutes and tried again, instead of blocking the preparation.
+- The list of places for offline areas tells their kind. Older apps can still read it.
 
 ## [0.2.0] - 2026-12-24
 

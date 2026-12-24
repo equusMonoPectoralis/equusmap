@@ -57,8 +57,11 @@ Not verified: a real phone away from home, a country the size of France, memory 
 | T16 | Search nearby and by kind | Around the phone first, street nearby before a far house number, words in three languages | Unit tests; Paris server and emulator | feature/release-and-look | done |
 | T17 | Search along the route | Ten places spread along the way with their detour | Unit tests; 70 km route on the Paris server in less than half a second | feature/release-and-look | done |
 | T18 | Places on the map | Drawings, choice of the kinds, fewer at the wheel | Unit tests; emulator, light and dark | feature/release-and-look | done |
-| T19 | Search along the route while driving | From the guidance screen and in the car | | | to do |
-| T20 | Kinds without the server | The list of places kept on the phone must hold the kind | | | to do |
+| T19 | Search along the route while driving | From the guidance screen and in the car; add and remove a stop | Simulated drive in Paris; car emulator; unit tests | feature/0.3.0 | done |
+| T20 | Kinds without the server | The offline list of places holds the kind | Unit tests; Paris area on the emulator, server cut | feature/0.3.0 | done |
+| T24 | Connected phones | List, removal with a question | Emulator | feature/0.3.0 | done |
+| T25 | Smaller APK files | Compressed native libraries, unused code left out | 15 MB instead of 30 for arm64 | feature/0.3.0 | done |
+| T26 | Review | Pairing, limits, storage, downloads that go silent, code split by subject | Unit tests with the race detector | feature/0.3.0 | done |
 | T21 | Two lists of places | `MAP_PLACES` and `DRIVE_PLACES`, changed in the app; rest areas along the route | Unit tests; emulator, motorway drive | feature/release-and-look | done |
 | T22 | Map tools | Cycle paths, names on or off, measure, reachable area | Unit tests; smoke test; emulator, light and dark | feature/release-and-look | done |
 | T23 | Lines of public transport on the map | Colours and numbers; `route_shapes` of MOTIS draws them along the rails, tried on Paris: 5 s more | | | later |

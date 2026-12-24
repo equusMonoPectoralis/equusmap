@@ -13,16 +13,19 @@ If the server has no map yet, the app shows the world. Choose a region by touchi
 - **Search** at the top. If a house number is missing, or if the app may not know your position, **Choose on the map** puts the point by hand; the name you typed is kept. Long press the map for any other point.
 - **Directions** shows the fastest route and its alternatives. Tap one on the map or in the list. Car, public transport, bicycle and on foot are compared, each with its time; the app remembers your last choice.
 - **Public transport** appears when your server has the timetables of your region. Each journey shows its lines in their colours, the walks, the changes and the stops. Tap the time to choose a day and turn the wheels, to leave or to arrive, up to 6 days ahead. These are planned times: delays and strikes are not known, and there is no guidance during the journey.
+- **Connected phones**, in the settings, lists the phones that have access to your server. Remove one that is lost or sold.
 - **Start** guides you, also with the screen off. The voice is the one installed on the phone; if there is no offline voice, the app says so and guides on screen.
 - **Language**, in the settings: English, French, Kabyle, or the one of the phone. Kabyle is a first version, to be read again by speakers; the voice and the driving instructions are in French, because no voice exists. Corrections are welcome in `android/app/src/main/res/values-kab/strings.xml`.
 - **Services**: a green tick on the server means that everything works, an orange triangle that a part has stopped, red that nothing answers. Open the line to see each part. If one stops, the map says so and the rest goes on. If your server does not have it, the app says so and links to the guide.
 - **Links** `geo:` from other apps open here.
 
+During the guidance, the magnifying glass looks for fuel, a rest area, food and more on what is left of the route, with the time each place adds. One touch makes it a stop; the cross beside a stop removes it. This needs the server.
+
 A new route is computed only when you stay more than 40 m from the route for 8 seconds, and at most every 15 seconds. Coming back cancels it. If the server does not answer, the old route stays and the app tries again.
 
 ## Android Auto
 
-The car shows your saved and recent places, the search, the routes and the guidance, on the same map as the phone. Connect the phone to your server first; it can then stay in your pocket.
+The car shows your saved and recent places, the search, the routes and the guidance, on the same map as the phone. During the guidance, the magnifying glass adds a stop on the way. Connect the phone to your server first; it can then stay in your pocket.
 
 Android Auto hides apps that do not come from Google Play. Once, on the phone:
 
@@ -35,7 +38,7 @@ Android Auto hides apps that do not come from Google Play. Once, on the phone:
 
 Settings, then **Offline maps**, then **Add an area**. The frame shows what is kept, with its size. You can also keep the whole region of your server.
 
-When your server does not answer, the app says "Offline" and uses these areas by itself: map, search, routes, guidance and rerouting. It goes back to the server when it answers again. Without the server, the search needs the right spelling, and a route must start and end inside the same area. Public transport needs the server.
+When your server does not answer, the app says "Offline" and uses these areas by itself: map, search, routes, guidance and rerouting. It goes back to the server when it answers again. Kinds of places, such as "pharmacy", work too if the server prepared its addresses with version 0.3.0 or later: it does so at its next update of the data; download the area again after that. Without the server, the search needs the right spelling, and a route must start and end inside the same area. Public transport needs the server.
 
 A download goes on in the background and can be resumed. "Tap to update" appears when your server has newer data.
 

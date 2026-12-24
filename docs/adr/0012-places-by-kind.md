@@ -18,4 +18,6 @@ Status: accepted, 2026-12-24
 
 ## Consequences
 
-On the Paris region: 10 to 40 ms for places nearby, 0.2 to 0.35 s along 70 km. Valhalla keeps about 230 MB per thread once used. A place without name or address may be missing. Without the server, these searches do not work yet.
+On the Paris region: 10 to 40 ms for places nearby, 0.2 to 0.35 s along 70 km. Valhalla keeps about 230 MB per thread once used. A place without name or address may be missing. 
+
+Since 0.3.0, the offline list of places holds the kind in place of "other", in the same field: older apps read it as before, and the list grows by 0.5 % on the Paris region. The phone looks for the nearest ones by itself. Along a route, the server is still needed for the detours. A list prepared by an older version is not rebuilt for this alone, as that means downloading the addresses again; it changes with the next data.

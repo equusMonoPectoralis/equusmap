@@ -13,8 +13,8 @@ Repo: https://github.com/equusMonoPectoralis/equusmap.git
 Binaries: https://github.com/equusMonoPectoralis/equusmap/releases/download/v%v/equusmap-%v-universal.apk
 
 Builds:
-  - versionName: 0.2.0
-    versionCode: 2
+  - versionName: 0.3.0
+    versionCode: 3
     commit: COMMIT_OF_THE_TAG
     subdir: android/app
     gradle:
@@ -25,5 +25,5 @@ AllowedAPKSigningKeys: SHA256_OF_THE_CERTIFICATE
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 0.2.0
-CurrentVersionCode: 2
+CurrentVersion: 0.3.0
+CurrentVersionCode: 3

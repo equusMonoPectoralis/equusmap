@@ -46,7 +46,7 @@ The compose file starts five containers from this one image, on a private networ
 
 ## Tags
 
-`0.2.0` never changes, `0.2` follows fixes, `latest` is the newest release. Platforms: `linux/amd64`, `linux/arm64`; ARM64 has not been tried on a real machine.
+`0.3.0` never changes, `0.3` follows fixes, `latest` is the newest release. Platforms: `linux/amd64`, `linux/arm64`; ARM64 has not been tried on a real machine.
 
 ## Licence
 
