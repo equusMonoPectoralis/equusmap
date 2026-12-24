@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTimetables(t *testing.T) {
@@ -26,7 +27,7 @@ func TestTimetables(t *testing.T) {
 	}))
 	defer srv.Close()
 	dir := t.TempDir()
-	c := Config{DataDir: dir, TransitDir: filepath.Join(dir, "transit"), Transit: true, TransitFeeds: []string{srv.URL}, Update: true,
+	c := Config{DataDir: dir, TransitDir: filepath.Join(dir, "transit"), Transit: true, TransitFeeds: []string{srv.URL}, Update: true, TransitRefresh: 72 * time.Hour,
 		Log: slog.New(slog.DiscardHandler), Report: func(int, int64, int64) {}}
 	text := func(name string) string { b, _ := os.ReadFile(filepath.Join(c.TransitDir, name)); return string(b) }
 	run := func() string {

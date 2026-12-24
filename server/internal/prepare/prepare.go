@@ -35,6 +35,7 @@ type Config struct {
 	TransitDir                     string // none without public transport
 	Transit                        bool
 	TransitFeeds                   []string // more timetables than the known ones
+	TransitRefresh                 time.Duration
 	PlanetilerJar, PhotonJar       string
 	ToolVersion                    string
 	Memory                         string // Java heap, for example 4g

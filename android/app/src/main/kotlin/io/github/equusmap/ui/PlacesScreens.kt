@@ -5,32 +5,39 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import io.github.equusmap.Load
 import io.github.equusmap.MainViewModel
 import io.github.equusmap.Panel
@@ -48,21 +55,30 @@ import kotlinx.coroutines.withContext
 
 private const val MAX_FILE_BYTES = 8 * 1024 * 1024
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageFrame(title: Int, onBack: () -> Unit, snackbar: SnackbarHostState? = null, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onBack)
-    Surface(Modifier.fillMaxSize()) {
-        Box(Modifier.safeDrawingPadding()) {
-            Column(Modifier.fillMaxSize()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconAction(R.drawable.ic_back, R.string.back, onClick = onBack)
-                    Text(stringResource(title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                }
-                content()
-            }
-            if (snackbar != null) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
-        }
-    }
+    // The bar takes a colour when the page scrolls under it.
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+    Scaffold(
+        Modifier.nestedScroll(scroll.nestedScrollConnection),
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(stringResource(title), Modifier.semantics { heading() }) },
+                navigationIcon = {
+                    FilledTonalIconButton(onBack, Modifier.padding(start = Space.s).size(48.dp)) { AppIcon(R.drawable.ic_back, description = stringResource(R.string.back)) }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
+                scrollBehavior = scroll,
+            )
+        },
+        snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets.safeDrawing,
+    ) { inner -> Column(Modifier.padding(inner).consumeWindowInsets(inner).fillMaxSize(), content = content) }
 }
 
 @Composable

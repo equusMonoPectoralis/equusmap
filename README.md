@@ -57,14 +57,7 @@ The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](doc
 
 ## How it works
 
-```mermaid
-flowchart LR
-  App[Android app] -->|HTTPS| Proxy[Your reverse proxy] -->|one port| API[equusMap API]
-  API --> Map[(Map file)]
-  API --> Photon[Photon: search]
-  API --> Valhalla[Valhalla: routes]
-  API --> MOTIS[MOTIS: public transport]
-```
+![How it works: the app talks to the api container, which asks the others on a private network](docs/images/architecture.svg)
 
 More in [Architecture](docs/ARCHITECTURE.md), the [API description](docs/openapi.yaml) and the [decisions](docs/adr).
 

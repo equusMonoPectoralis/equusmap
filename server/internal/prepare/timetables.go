@@ -19,11 +19,8 @@ import (
 	"github.com/equusMonoPectoralis/equusmap/server/internal/transit"
 )
 
-// Timetables cover a few weeks only: they are looked for again after this time.
-const (
-	timetableAge   = 3 * 24 * time.Hour
-	timetableCheck = 6 * time.Hour // after a failure
-)
+// After a failure, timetables are looked for again sooner than Config.TransitRefresh.
+const timetableCheck = 6 * time.Hour
 
 type timetables struct {
 	Key   string            `json:"key"` // region and networks asked for
@@ -33,11 +30,11 @@ type timetables struct {
 	Stamp map[string]string `json:"stamp"` // version of each file
 }
 
-func (t timetables) age() time.Duration {
+func (t timetables) age(normal time.Duration) time.Duration {
 	if t.Late {
-		return timetableCheck
+		return min(timetableCheck, normal)
 	}
-	return timetableAge
+	return normal
 }
 
 // TransitSource is named under the journeys, as the licences ask.
@@ -68,7 +65,7 @@ func updateTimetables(ctx context.Context, c Config, pbfKey string) error {
 	key := fmt.Sprint(c.Transit, c.TransitFeeds, c.Outline, pbfKey)
 	var old timetables
 	readJSON(recordPath, &old)
-	if !c.Update && old.Key == key && time.Since(time.Unix(old.At, 0)) < old.age() {
+	if !c.Update && old.Key == key && time.Since(time.Unix(old.At, 0)) < old.age(c.TransitRefresh) {
 		return nil
 	}
 
@@ -129,7 +126,7 @@ func updateTimetables(ctx context.Context, c Config, pbfKey string) error {
 		return err
 	}
 	// The engine knows four weeks from the day it built its data: it starts again after a few days even without news.
-	if old.Key == key && maps.Equal(old.Stamp, now.Stamp) && time.Since(time.Unix(old.Built, 0)) < timetableAge {
+	if old.Key == key && maps.Equal(old.Stamp, now.Stamp) && time.Since(time.Unix(old.Built, 0)) < c.TransitRefresh {
 		now.Built = old.Built
 	}
 	want := "" // no network: the engine stops

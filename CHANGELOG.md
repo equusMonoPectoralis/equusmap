@@ -13,8 +13,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 - Routes and guidance by bicycle and on foot, with and without the server. The times are shown side by side.
 
 ### Changed
+- Top bar with a back button on the settings and the lists; the cards of the settings no longer have titles.
+- More settings in `.env`: addresses between containers, storage folders, versions of the engines, days between two timetable updates, ports of the HTTPS proxy.
 - Settings in coloured groups, with the state of the server at the top and a test button, also when typing an address.
-- New logo, position mark, destination flag and icons.
+- New logo, destination flag and icons.
 - The loss of the server is shown at once on the map, within 30 seconds even when nothing is being done.
 - New look for the map, the search and the routes. The layers button is at the top right.
 - `docker-compose.yml`: new service `transit` and new volume of the same name. Copy the new file when you update.

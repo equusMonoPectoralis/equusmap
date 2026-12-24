@@ -48,6 +48,7 @@ Not verified: a real phone away from home, a country the size of France, memory 
 | T5 | First map | Catalogue, choice on a world map, progress, change of region | Fresh server: Andorra, then Malta, from the app; unit tests | feature/first-map | done |
 | T6 | Android Auto | Map, places, search, routes, guidance, rerouting | Simulated drive with a detour and arrival in the official car emulator | feature/android-auto | done |
 | T7 | Public transport | Timetables per region, refresh, journeys, time choice, map | Paris journeys on the emulator; test network in the install test; unit tests | feature/transit | done |
+| T8 | Configuration | Addresses, folders and versions in `.env` | Install test with volumes and with folders | feature/settings-and-config | done |
 | T3 | Stops on the way | | | | to do |
 | T4 | French | | | | to do |
 

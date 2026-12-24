@@ -40,13 +40,18 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 | `PREPARE_MEMORY`, `PHOTON_MEMORY`, `ROUTING_THREADS` | Memory and processors |
 | `TRANSIT` | `false` turns public transport off and frees its memory |
 | `TRANSIT_FEEDS` | Addresses of more timetables (GTFS, .zip), separated by spaces |
+| `TRANSIT_REFRESH_DAYS` | Days between two searches for newer timetables, from 1 to 14 |
 | `HISTORY_ENABLED` | Accept the trips of phones that opted in. Off by default |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` |
 | `EQUUSMAP_VERSION` | Pin a version to choose when you update |
+| `PHOTON_URL`, `VALHALLA_URL`, `TRANSIT_URL` | Advanced. Where `api` finds the other containers. Change one to use an engine you already run |
+| `DATA_LOCATION`, `ROUTING_LOCATION`, `PHOTON_LOCATION`, `TRANSIT_LOCATION` | Advanced. Docker volumes, or folders such as `./data`. Create the folders first: `mkdir data && sudo chown 1000:1000 data`. Choose before the first start: changing later starts again from nothing |
+| `VALHALLA_VERSION`, `MOTIS_VERSION` | Advanced. Versions of the engines |
+| `CADDY_DOMAIN`, `CADDY_FLAGS`, `CADDY_HTTP_PORT`, `CADDY_HTTPS_PORT` | Only for the optional HTTPS proxy |
 
 ## Public transport
 
-The server knows 2,727 open timetables, from the [Mobility Database](https://mobilitydatabase.org). It takes those whose centre is inside your region, and looks for new ones every three days by itself. Where there are none, the app does not show public transport.
+The server knows 2,727 open timetables, from the [Mobility Database](https://mobilitydatabase.org). It takes those whose centre is inside your region, and looks for new ones every three days by itself. One container serves every network of the region, wherever it is in the world. Where there are none, the app does not show public transport.
 
 - With `REGION=custom`, the region is the one of `REGION_OUTLINE_URL`. Without it, only `TRANSIT_FEEDS` is used.
 - A network larger than your region, such as national trains, is not taken by itself: add its address to `TRANSIT_FEEDS`.

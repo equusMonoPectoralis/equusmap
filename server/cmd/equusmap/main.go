@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -267,10 +268,15 @@ func prepareData(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	days, err := strconv.Atoi(env("TRANSIT_REFRESH_DAYS", "3"))
+	if err != nil || days < 1 || days > 14 {
+		return errors.New("TRANSIT_REFRESH_DAYS must be from 1 to 14: timetables only cover a few weeks")
+	}
 	c := prepare.Config{
 		Region: r, DataDir: dataDir(), RoutingDir: env("ROUTING_DIR", "/routing"), PhotonDir: env("PHOTON_DIR", "/photon"),
 		TransitDir: env("TRANSIT_DIR", "/transit"), Transit: env("TRANSIT", "true") == "true", TransitFeeds: strings.Fields(os.Getenv("TRANSIT_FEEDS")),
-		PlanetilerJar: env("PLANETILER_JAR", "/app/planetiler.jar"), PhotonJar: env("PHOTON_JAR", "/app/photon.jar"),
+		TransitRefresh: time.Duration(days) * 24 * time.Hour,
+		PlanetilerJar:  env("PLANETILER_JAR", "/app/planetiler.jar"), PhotonJar: env("PHOTON_JAR", "/app/photon.jar"),
 		ToolVersion: env("MAP_TOOL_VERSION", "unknown"), Memory: env("PREPARE_MEMORY", "2g"),
 		Languages: env("SEARCH_LANGUAGES", "en,fr,de"), Update: *update, Log: logger(),
 	}

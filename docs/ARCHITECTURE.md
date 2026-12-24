@@ -1,19 +1,6 @@
 # Architecture
 
-```mermaid
-flowchart LR
-  App[Android app] -->|HTTPS, device token| RP[Your reverse proxy]
-  RP -->|one HTTP port| API[api]
-  API --> DB[(SQLite)]
-  API --> Map[(region.pmtiles)]
-  API --> Photon[photon: addresses]
-  API --> Valhalla[valhalla: routes]
-  API --> Transit[transit: journeys]
-  Prepare --> Transit
-  Prepare[prepare] --> Map
-  Prepare --> Photon
-  Prepare --> Valhalla
-```
+![How it works: the app talks to the api container, which asks the others on a private network](images/architecture.svg)
 
 | Service | Image | Role |
 |---|---|---|
@@ -23,6 +10,8 @@ flowchart LR
 | valhalla | official | Routes |
 | transit | official (MOTIS) | Journeys by public transport; idle without timetables |
 | caddy | official, optional | HTTPS for people without a reverse proxy |
+
+Five containers, because they are five programs with their own memory and restarts. The containers find each other by name on the private network that Docker Compose creates; the addresses are `PHOTON_URL`, `VALHALLA_URL` and `TRANSIT_URL` in `.env`. `prepare` does not call the others: it writes files in the volumes, and they notice the change.
 
 ## Rules
 

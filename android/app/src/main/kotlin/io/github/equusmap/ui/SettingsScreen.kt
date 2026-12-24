@@ -45,7 +45,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -86,7 +85,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
     PageFrame(R.string.settings, onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(bottom = Space.xl)) {
             ServerCard(data.server.orEmpty(), test, state.connecting, { scope.launch { check() } }) { changing = true }
-            Group(R.string.section_look) {
+            Group {
                 Item(R.drawable.ic_theme, PURPLE, stringResource(R.string.map_colours))
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.m)) {
                     val choices = listOf(ThemeChoice.SYSTEM to R.string.theme_system, ThemeChoice.LIGHT to R.string.theme_light, ThemeChoice.DARK to R.string.theme_dark)
@@ -95,13 +94,13 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                     }
                 }
             }
-            Group(R.string.section_places) {
+            Group {
                 setup?.let { s -> Item(R.drawable.ic_world, GREEN, stringResource(R.string.server_map), if (s.ready) s.name else stringResource(R.string.server_preparing), { Chevron() }) { onPage(Page.REGION) } }
                 Item(R.drawable.ic_download, BLUE, stringResource(R.string.offline_maps), stringResource(R.string.offline_maps_text), { Chevron() }) { onPage(Page.AREAS) }
                 Item(R.drawable.ic_star, AMBER, stringResource(R.string.saved_places), stringResource(R.string.saved_places_text), { Chevron() }) { onPage(Page.FAVORITES) }
                 Option(R.string.sync_favorites, R.string.sync_favorites_text, data.syncFavorites, icon = R.drawable.ic_sync, color = GREEN) { on -> model.update { it.copy(syncFavorites = on) } }
             }
-            Group(R.string.section_privacy) {
+            Group {
                 Option(R.string.keep_recents, R.string.keep_recents_text, data.keepRecents, icon = R.drawable.ic_search, color = TEAL) { on ->
                     model.update { it.copy(keepRecents = on, recents = if (on) it.recents else emptyList()) }
                 }
@@ -117,7 +116,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                     )
                 }
             }
-            Group(R.string.section_erase) {
+            Group {
                 Item(R.drawable.ic_delete, RED, stringResource(R.string.erase_phone), danger = true) { erasing = R.string.erase_phone }
                 Item(R.drawable.ic_delete, RED, stringResource(R.string.erase_server), danger = true) { erasing = R.string.erase_server }
                 Item(R.drawable.ic_leave, RED, stringResource(R.string.disconnect), danger = true) { leaving = true }
@@ -152,14 +151,10 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
     )
 }
 
-/** A titled card that holds settings of the same kind. */
+/** A card that holds settings of the same kind. */
 @Composable
-private fun Group(title: Int, content: @Composable ColumnScope.() -> Unit) {
-    Text(
-        stringResource(title), Modifier.padding(start = Space.l, top = Space.xl, bottom = Space.s).semantics { heading() },
-        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-    )
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+private fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth().padding(top = Space.l), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = Space.xs), content = content)
     }
 }

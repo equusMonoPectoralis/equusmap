@@ -90,7 +90,6 @@
     <string name="open_settings">Open settings</string>
     <string name="gps_off">Location is turned off on this phone.</string>
 
-    <string name="section_places">Places</string>
     <string name="saved_places_text">Open, export or import them</string>
     <string name="sync_favorites">Sync saved places</string>
     <string name="sync_favorites_text">Copies them to your server and your other phones.</string>
@@ -119,8 +118,6 @@
     </plurals>
     <string name="search_home">Search your home address</string>
     <string name="search_work">Search your work address</string>
-    <string name="section_look">Appearance</string>
-    <string name="section_privacy">Privacy</string>
     <string name="disconnect">Disconnect this phone</string>
     <string name="disconnect_text">The app forgets your server. Your saved places stay on this phone.</string>
     <string name="theme_system">Auto</string>
@@ -195,7 +192,6 @@
     <string name="problem_too_far">This is too far to travel this way.</string>
     <string name="server_version">Version %1$s</string>
     <string name="server_connected">Connected</string>
-    <string name="section_erase">Erase</string>
 
     <string name="test">Test</string>
     <string name="testing">Testing…</string>
