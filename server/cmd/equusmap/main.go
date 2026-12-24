@@ -23,6 +23,7 @@ import (
 
 	"github.com/equusMonoPectoralis/equusmap/server/internal/api"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/engine"
+	"github.com/equusMonoPectoralis/equusmap/server/internal/kinds"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/prepare"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/regions"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/store"
@@ -246,7 +247,7 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	shown := api.Shown{Map: places(log, "MAP_PLACES", ""), Drive: places(log, "DRIVE_PLACES", "fuel,charging,parking,rest")}
+	shown := kinds.Shown{Map: places(log, "MAP_PLACES", ""), Drive: places(log, "DRIVE_PLACES", "fuel,charging,parking,rest")}
 	return withStore(func(db *store.Store) error {
 		srv := &http.Server{
 			Addr: env("LISTEN", ":8080"),
@@ -284,7 +285,7 @@ func places(log *slog.Logger, key, def string) []string {
 	if !set {
 		list = def
 	}
-	known, unknown := api.ParseKinds(list)
+	known, unknown := kinds.Parse(list)
 	if len(unknown) > 0 {
 		log.Warn("unknown places ignored", "setting", key, "names", unknown)
 	}

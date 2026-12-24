@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/equusMonoPectoralis/equusmap/server/internal/kinds"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/store"
 )
 
@@ -95,7 +96,7 @@ func (s *server) along(w http.ResponseWriter, r *http.Request, _ store.Device) {
 	if !read(w, r, 262144, &in) {
 		return
 	}
-	tags, known := kinds[in.Kind]
+	tags, known := kinds.Tags[in.Kind]
 	if !known || len(in.Points) < 2 || len(in.Points) > mostPoints || !slices.Contains([]string{"auto", "bicycle", "pedestrian"}, in.Costing) ||
 		slices.ContainsFunc(in.Points, func(p point) bool { return math.Abs(p[0]) > 90 || math.Abs(p[1]) > 180 }) {
 		fail(w, 400, "bad_request", "kind, costing and 2 to 3000 points are required")

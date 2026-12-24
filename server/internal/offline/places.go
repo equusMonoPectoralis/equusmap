@@ -2,6 +2,7 @@ package offline
 
 import (
 	"bufio"
+	"cmp"
 	"compress/gzip"
 	"database/sql"
 	"encoding/json"
@@ -14,13 +15,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/equusMonoPectoralis/equusmap/server/internal/kinds"
 	_ "modernc.org/sqlite"
 )
 
 /*
 The place list is text, one place per line, fields separated by tabs:
 
-	kind (t town, s street, p other), name, detail, other names, rank (0 to 100),
+	kind (t town, s street, one of package kinds, p other), name, detail, other names, rank (0 to 100),
 	latitude, longitude (1/100000 degree), house numbers
 
 House numbers are "12:LAT,LON;12 bis:LAT,LON", relative to the street. One line
@@ -171,7 +173,7 @@ func store(insert *sql.Stmt, p dumpPlace, other []string) error {
 			also = append(also, v)
 		}
 	}
-	kind, detail := "p", join(", ", join(" ", number, street), town)
+	kind, detail := cmp.Or(kinds.Of(p.Key, p.Value), "p"), join(", ", join(" ", number, street), town)
 	rank := int(min(max(p.Importance, 0), 1) * 100)
 	switch {
 	case p.Key == "highway" && p.Type == "street":

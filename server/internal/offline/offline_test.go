@@ -193,6 +193,7 @@ func TestPlaces(t *testing.T) {
 		`{"type":"Place","content":[{"osm_key":"highway","address_type":"street","importance":0.05,"name":{"name":"Rue de Rivoli"},"postcode":"75004","address":{"city":"Paris"},"centroid":[2.35,48.857]}]}`,
 		`{"type":"Place","content":[{"osm_key":"place","address_type":"city","importance":0.82,"name":{"name":"Paris","old_name":"Lutèce","name:en":"Paris","name:de":"Pa\tris!"},"address":{},"centroid":[2.35,48.85]}]}`,
 		`{"type":"Place","content":[{"osm_key":"tourism","address_type":"house","housenumber":"5","name":{"name":"Tour Eiffel","name:en":"Eiffel Tower"},"postcode":"75007","address":{"street":"Avenue Anatole France","city":["Paris"]},"centroid":[2.2945,48.8582]}]}`,
+		`{"type":"Place","content":[{"osm_key":"amenity","osm_value":"fuel","address_type":"house","name":{"name":"Total"},"address":{"city":"Paris"},"centroid":[2.35,48.85]}]}`,
 	}, "\n")
 	dest := filepath.Join(t.TempDir(), "places.tsv.gz")
 	if err := BuildPlaces(strings.NewReader(dump), dest, []string{"en", "de"}); err != nil {
@@ -202,7 +203,8 @@ func TestPlaces(t *testing.T) {
 	defer f.Close()
 	z, _ := gzip.NewReader(f)
 	b, _ := io.ReadAll(z)
-	want := "p\tTour Eiffel\t5 Avenue Anatole France, 75007 Paris\tEiffel Tower\t0\t4885820\t229450\t\n" +
+	want := "fuel\tTotal\tParis\t\t0\t4885000\t235000\t\n" +
+		"p\tTour Eiffel\t5 Avenue Anatole France, 75007 Paris\tEiffel Tower\t0\t4885820\t229450\t\n" +
 		"s\tAvenue Anatole France\t75007 Paris\t\t0\t4885820\t229450\t5:0,0\n" +
 		"s\tRue de Rivoli\t75004 Paris\t\t5\t4885700\t235000\t4:0,200;12:0,100;12 bis:0,120\n" +
 		"t\tParis\t\tPa ris!\t82\t4885000\t235000\t\n"

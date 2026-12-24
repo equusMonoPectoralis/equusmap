@@ -7,62 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"math"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
-	"unicode"
 
+	"github.com/equusMonoPectoralis/equusmap/server/internal/kinds"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/store"
 )
-
-// kinds are the places the app can ask for, with their OpenStreetMap tags.
-var kinds = map[string][]string{
-	"fuel":        {"amenity:fuel"},
-	"charging":    {"amenity:charging_station"},
-	"atm":         {"amenity:atm"},
-	"bank":        {"amenity:bank"},
-	"hotel":       {"tourism:hotel", "tourism:motel", "tourism:hostel", "tourism:guest_house"},
-	"restaurant":  {"amenity:restaurant", "amenity:fast_food"},
-	"cafe":        {"amenity:cafe", "amenity:bar", "amenity:pub"},
-	"supermarket": {"shop:supermarket", "shop:convenience"},
-	"bakery":      {"shop:bakery"},
-	"pharmacy":    {"amenity:pharmacy"},
-	"hospital":    {"amenity:hospital", "amenity:clinic"},
-	"parking":     {"amenity:parking"},
-	"toilets":     {"amenity:toilets"},
-	"rest":        {"highway:rest_area", "highway:services"},
-}
-
-// notSearched are the other groups of places drawn on the map.
-var notSearched = []string{"shop", "transport", "culture", "other"}
-
-// Shown tells which places the app shows until its user chooses: around, and at the wheel.
-type Shown struct {
-	Map   []string `json:"map"`
-	Drive []string `json:"drive"`
-}
-
-// ParseKinds reads a list of kinds separated by commas. What it does not know is returned apart.
-func ParseKinds(list string) (known, unknown []string) {
-	known = []string{}
-	for _, name := range strings.FieldsFunc(strings.ToLower(list), func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
-		if _, ok := kinds[name]; name == "all" {
-			known = append(append(known, slices.Sorted(maps.Keys(kinds))...), notSearched...)
-		} else if ok || slices.Contains(notSearched, name) {
-			known = append(known, name)
-		} else {
-			unknown = append(unknown, name)
-		}
-	}
-	slices.Sort(known)
-	return slices.Compact(known), unknown
-}
 
 // feature is one place as Photon writes it; what is not read here is passed on.
 type feature struct {
@@ -215,7 +170,7 @@ func (s *server) nearby(w http.ResponseWriter, r *http.Request, _ store.Device) 
 	in := r.URL.Query()
 	lat, ok1 := coordinate(in, "lat", 90)
 	lon, ok2 := coordinate(in, "lon", 180)
-	tags, ok3 := kinds[in.Get("kind")]
+	tags, ok3 := kinds.Tags[in.Get("kind")]
 	if !ok1 || !ok2 || !ok3 {
 		fail(w, 400, "bad_request", "lat, lon and a known kind are required")
 		return
