@@ -202,13 +202,12 @@ private fun Group(content: @Composable ColumnScope.() -> Unit) {
 private fun Item(
     @DrawableRes icon: Int, color: Color, title: String, detail: String? = null, trailing: (@Composable () -> Unit)? = null, danger: Boolean = false, onClick: (() -> Unit)? = null,
 ) = ListItem(
-    headlineContent = { Text(title, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) },
     supportingContent = detail?.let { { Text(it) } },
     leadingContent = { Disc(icon, color) },
     trailingContent = trailing,
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-)
+) { Text(title, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) }
 
 /** The state of the server: a green tick, or the drawing of what is wrong with a sentence. */
 @Composable
@@ -267,10 +266,9 @@ private fun Chevron() = Icon(painterResource(R.drawable.ic_chevron), null, Modif
 
 @Composable
 fun Option(title: Int, detail: Int, on: Boolean, enabled: Boolean = true, @DrawableRes icon: Int? = null, color: Color = Color.Unspecified, onChange: (Boolean) -> Unit) = ListItem(
-    headlineContent = { Text(stringResource(title)) },
     supportingContent = { Text(stringResource(detail)) },
     leadingContent = icon?.let { { Disc(it, color) } },
     trailingContent = { Switch(on, null, enabled = enabled) },
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     modifier = Modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch, onValueChange = onChange),
-)
+) { Text(stringResource(title)) }

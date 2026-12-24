@@ -139,12 +139,11 @@ private fun Suggestions(model: MainViewModel, state: UiState, data: AppData, has
 @Composable
 fun Entry(@DrawableRes icon: Int, title: String, detail: String, tone: Color = Tones.teal, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(title) },
         supportingContent = detail.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
         leadingContent = {
             Disc(icon, tone)
         },
         trailingContent = trailing,
         modifier = Modifier.clickable(onClick = onClick),
-    )
+    ) { Text(title) }
 }

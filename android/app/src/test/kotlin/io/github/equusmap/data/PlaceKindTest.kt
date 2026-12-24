@@ -3,6 +3,7 @@ package io.github.equusmap.data
 import io.github.equusmap.map.placeFilter
 import io.github.equusmap.net.AppJson
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,9 +31,9 @@ class PlaceKindTest {
 
     @Test fun `only the chosen kinds are in the filter of the map`() {
         val filter = placeFilter(setOf(PlaceKind.FUEL, PlaceKind.HOTEL))
-        Json.parseToJsonElement(filter)
+        assertTrue(Json.parseToJsonElement(filter) is JsonArray)
         assertTrue("""["literal",["FUEL","HOTEL"]]""" in filter)
-        Json.parseToJsonElement(placeFilter(emptySet()))
+        assertTrue(Json.parseToJsonElement(placeFilter(emptySet())) is JsonArray)
     }
 
     @Test fun `nothing on the map and the needs of a driver, until the server or the user says otherwise`() {

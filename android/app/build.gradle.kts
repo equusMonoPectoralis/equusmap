@@ -43,8 +43,8 @@ android {
     }
     // Removes the debug symbols of the native libraries: 130 MB become 8 MB.
     ndkVersion = "28.2.13676358"
-    // Only old emulators use 32-bit Intel.
-    packaging { jniLibs.excludes += "lib/x86/**" }
+    // Only old emulators use 32-bit Intel, and Android no longer runs on the others.
+    packaging { jniLibs.excludes += setOf("lib/x86/**", "lib/armeabi/**", "lib/mips/**", "lib/mips64/**") }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -73,6 +73,8 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.splash)
     implementation(libs.valhalla)
+    // Named by a constructor of the engine, which brings it only at run time.
+    compileOnly(libs.moshi)
     implementation(libs.car)
     // Lets the emulator of a car run a debug build.
     debugImplementation(libs.car.automotive)

@@ -63,10 +63,10 @@ fun KindsScreen(data: AppData, update: ((AppData) -> AppData) -> Unit, onBack: (
                 for (kind in list) {
                     val on = kind in shown
                     ListItem(
-                        headlineContent = { Text(stringResource(kind.label)) }, leadingContent = { Disc(kind.icon, kind.tone) }, trailingContent = { Switch(on, null) },
+                        leadingContent = { Disc(kind.icon, kind.tone) }, trailingContent = { Switch(on, null) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.toggleable(on, role = Role.Switch) { choose(if (it) shown + kind else shown - kind) },
-                    )
+                    ) { Text(stringResource(kind.label)) }
                 }
             }
         }

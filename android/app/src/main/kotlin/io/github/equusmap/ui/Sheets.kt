@@ -212,14 +212,13 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
             LazyColumn(Modifier.weight(1f)) {
                 itemsIndexed(steps) { i, step ->
                     ListItem(
-                        headlineContent = { Text(step.instruction) },
                         trailingContent = { if (step.distance > 0) Text(distanceText(step.distance), style = MaterialTheme.typography.labelLarge) },
                         leadingContent = {
                             val icon = if (i == 0) R.drawable.ic_turn_straight else steps[i - 1].nextManeuverIcon()
                             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) { AppIcon(icon, Modifier.padding(Space.s).size(24.dp)) }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ) { Text(step.instruction) }
                 }
             }
         }

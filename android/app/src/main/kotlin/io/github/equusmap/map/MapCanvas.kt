@@ -183,6 +183,8 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
     LaunchedEffect(m, content.top, content.bottom, content.start, content.end, content.compassTop, driving) {
         // While driving, the road ahead matters more than the road behind.
         val ahead = if (driving) ((view.height - content.top - content.bottom) * 0.35f).toInt().coerceAtLeast(0) else 0
+        // Its replacement moves the camera, which would disturb the one that follows the position.
+        @Suppress("DEPRECATION")
         m.setPadding(content.start, content.top + ahead, content.end, content.bottom)
         val margin = (12 * res.displayMetrics.density).toInt()
         m.uiSettings.isRotateGesturesEnabled = !content.flat
