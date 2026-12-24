@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
 private const val MAX_FILE_BYTES = 8 * 1024 * 1024
 
 @Composable
-private fun PageFrame(title: Int, onBack: () -> Unit, snackbar: SnackbarHostState? = null, content: @Composable ColumnScope.() -> Unit) {
+fun PageFrame(title: Int, onBack: () -> Unit, snackbar: SnackbarHostState? = null, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onBack)
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.safeDrawingPadding()) {

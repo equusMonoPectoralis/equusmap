@@ -5,7 +5,7 @@
 | Region | Disk | Memory while preparing | Memory at rest | Preparation |
 |---|---|---|---|---|
 | Monaco | 0.9 GB of data | 2 GB allowed by default | about 0.45 GB | about 3 min + download |
-| Île-de-France | 2.7 GB of data, more while preparing | 4.5 GB for `prepare`, 1.6 GB for `valhalla` | about 0.65 GB | about 4 min + download |
+| Île-de-France | 2.7 GB of data, more while preparing | 4.5 GB for `prepare`, 1.6 GB for `valhalla` | about 0.65 GB | about 5 min + download |
 
 Add 1.1 GB for the images. Measured on a Ryzen 9 5900X with, for Île-de-France, `PREPARE_MEMORY=4g` and `ROUTING_THREADS=8`. A small server takes longer. The address download (1.6 GB, about 17 minutes from its public source) is not counted. France as a whole has not been measured.
 

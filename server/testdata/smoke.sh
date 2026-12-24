@@ -65,6 +65,13 @@ has "address" "$(get -G --data-urlencode "q=7 avenue de la costa" "$url/api/v1/s
 has "reverse" "$(get "$url/api/v1/reverse?lat=43.7396&lon=7.4273")" Monaco
 has "route" "$(get "$url/api/v1/route" -d '{"locations":[{"lat":43.731234,"lon":7.414321},{"lat":43.7401,"lon":7.4269}],"costing":"auto","format":"osrm","banner_instructions":true}')" bannerInstructions
 has "favorites" "$(get "$url/api/v1/favorites/sync" -d '{"since":0,"changes":[{"id":"home","data":{"name":"Home"}}]}')" '"rev":1'
+area='{"west":7.40,"south":43.72,"east":7.44,"north":43.75}'
+id=$(get "$url/api/v1/offline" -d "$area" | sed 's/.*"id":"\([^"]*\)".*/\1/')
+for _ in $(seq 60); do get "$url/api/v1/offline/$id" | grep -q '"status":"preparing"' || break; sleep 1; done
+has "offline area" "$(get "$url/api/v1/offline/$id")" '"status":"ready"'
+get "$url/api/v1/offline/$id/places.tsv.gz" | gunzip | grep -q "Avenue de la Costa" || fail "offline addresses"
+get "$url/api/v1/offline/$id/roads.tar.gz" | tar tz | grep -q '^2/.*\.gph' || fail "offline roads"
+has "offline map" "$(get -r 0-6 "$url/api/v1/offline/$id/map.pmtiles")" PMTiles
 has "history off" "$(get "$url/api/v1/trips")" history_disabled
 
 compose exec -T api equusmap backup > "$dir/backup.db"

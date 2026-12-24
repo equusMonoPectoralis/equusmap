@@ -2,6 +2,7 @@ package io.github.equusmap.map
 
 import android.annotation.SuppressLint
 import android.content.res.Resources
+import android.graphics.PointF
 import android.graphics.RectF
 import android.location.Location
 import androidx.compose.runtime.Composable
@@ -54,10 +55,15 @@ enum class Tracking { NONE, NORTH, DRIVING }
 
 /** What the map must show. The map never decides anything by itself. */
 data class MapContent(
-    val styleUrl: String,
+    /** Address of a style, or the style itself. */
+    val style: String?,
     val dark: Boolean,
     val region: Region?,
     val options: MapOptions = MapOptions(),
+    /** Where the map opens; the whole region otherwise. */
+    val openAt: Point? = null,
+    /** Always seen from above, north up. */
+    val flat: Boolean = false,
     val pin: Point? = null,
     val routes: List<List<Point>> = emptyList(),
     val selected: Int = 0,
@@ -72,7 +78,13 @@ data class MapContent(
     val bottom: Int = 0,
     val start: Int = 0,
     val end: Int = 0,
-)
+) {
+    companion object {
+        /** Space in dp between the bars and what [MapEvents.onFrame] reports. */
+        const val FRAME = 20
+        const val OPEN_ZOOM = 9.5
+    }
+}
 
 interface MapEvents {
     fun onLongPress(at: Point)
@@ -81,6 +93,9 @@ interface MapEvents {
 
     /** The user moved the map: stop following. */
     fun onTrackingLost()
+
+    /** The area seen between the bars, when the map is flat. */
+    fun onFrame(shown: Region) = Unit
 }
 
 @Composable
@@ -88,6 +103,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
     val context = LocalContext.current
     val res = LocalResources.current
     val listener by rememberUpdatedState(events)
+    val shown by rememberUpdatedState(content)
     var saved by rememberSaveable { mutableStateOf<CameraPosition?>(null) }
     var placed by rememberSaveable { mutableStateOf(false) }
     // A new view starts on the whole world: that must not replace the position to restore.
@@ -112,6 +128,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
                 }
                 m.addOnCameraIdleListener {
                     if (restored) saved = m.cameraPosition
+                    if (shown.flat) listener.onFrame(frame(m, this, shown))
                     m.cameraPosition.target?.let { listener.onMoved(Point(it.latitude, it.longitude)) }
                 }
                 map = m
@@ -122,9 +139,10 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
     AndroidView({ view }, modifier) { it.contentDescription = description }
 
     val m = map ?: return
-    LaunchedEffect(m, content.styleUrl) {
+    LaunchedEffect(m, content.style) {
+        val source = content.style ?: return@LaunchedEffect
         style = null
-        m.setStyle(Style.Builder().fromUri(content.styleUrl)) { loaded -> prepare(res, loaded, content.dark); style = loaded }
+        m.setStyle(if (source.startsWith("{")) Style.Builder().fromJson(source) else Style.Builder().fromUri(source)) { loaded -> prepare(res, loaded, content.dark); style = loaded }
     }
     val driving = content.tracking == Tracking.DRIVING
     LaunchedEffect(m, content.top, content.bottom, content.start, content.end, content.compassTop, driving) {
@@ -132,12 +150,16 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         val ahead = if (driving) ((view.height - content.top - content.bottom) * 0.35f).toInt().coerceAtLeast(0) else 0
         m.setPadding(content.start, content.top + ahead, content.end, content.bottom)
         val margin = (12 * res.displayMetrics.density).toInt()
+        m.uiSettings.isRotateGesturesEnabled = !content.flat
+        m.uiSettings.isTiltGesturesEnabled = !content.flat
+        if (content.flat && restored) listener.onFrame(frame(m, view, content))
         m.uiSettings.setCompassMargins(margin, content.compassTop + margin, content.end + margin, margin)
     }
     LaunchedEffect(m, content.region) {
         val r = content.region ?: return@LaunchedEffect
         val position = saved
         if (placed && position != null) m.cameraPosition = CameraPosition.Builder(position).padding(null).build()
+        else if (content.openAt != null) m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(content.openAt.lat, content.openAt.lon), MapContent.OPEN_ZOOM))
         else m.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(r.north, r.east, r.south, r.west), 0))
         placed = true
         restored = true
@@ -180,6 +202,13 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         }
     }
     ShowLocation(m, ready, content) { listener.onTrackingLost() }
+}
+
+private fun frame(map: MapLibreMap, view: MapView, content: MapContent): Region {
+    val margin = MapContent.FRAME * view.resources.displayMetrics.density
+    val a = map.projection.fromScreenLocation(PointF(content.start + margin, content.top + margin))
+    val b = map.projection.fromScreenLocation(PointF(view.width - content.end - margin, view.height - content.bottom - margin))
+    return Region(west = a.longitude, south = b.latitude, east = b.longitude, north = a.latitude)
 }
 
 @SuppressLint("MissingPermission") // locations only arrive once the permission is granted

@@ -15,6 +15,14 @@ Type the address and port of your server, then the pairing code, or scan the QR 
 
 A new route is computed only when you stay more than 40 m from the route for 8 seconds, and at most every 15 seconds. Coming back cancels it. If the server does not answer, the old route stays and the app tries again.
 
+## Offline maps
+
+Settings, then **Offline maps**, then **Add an area**. The frame shows what is kept, with its size. You can also keep the whole region of your server.
+
+When your server does not answer, the app says "Offline" and uses these areas by itself: map, search, routes, guidance and rerouting. It goes back to the server when it answers again. Without the server, the search needs the right spelling, and a route must start and end inside the same area.
+
+A download goes on in the background and can be resumed. "Tap to update" appears when your server has newer data.
+
 ## What stays where
 
 | Data | Where |
@@ -23,10 +31,11 @@ A new route is computed only when you stay more than 40 m from the route for 8 s
 | Saved places | On the phone. On your server only if you turn sync on |
 | Trips | Nowhere, unless you turn the history on. Destination, time and distance; never the way you took. A second switch copies them to your server |
 | Your position | Sent to your server when you search or ask for a route. Not stored there |
+| Offline areas | On the phone. The server deletes its copy after the download, or after 24 hours |
 | Server token | On the phone, encrypted by Android's keystore |
 
 Settings can erase the phone's data or the server's. Android backups do not include the app.
 
-## Limits of 0.1
+## Limits
 
-Car only, English only, no offline map, no traffic, no speed limits.
+Car only, English only, no traffic, no speed limits.

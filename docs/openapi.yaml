@@ -9,6 +9,17 @@ components:
   securitySchemes:
     device: {type: http, scheme: bearer}
   responses:
+    Area:
+      description: Area
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id: {type: string}
+              status: {enum: [preparing, ready, empty, failed]}
+              data: {type: string}
+              files: {type: array, items: {type: object, properties: {name: {type: string}, bytes: {type: integer}, sha256: {type: string}}}}
     Error:
       description: "Codes: bad_request, unauthorized, invalid_code, history_disabled, not_found, too_large, too_many_attempts, service_unavailable, internal"
       content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
@@ -144,8 +155,40 @@ paths:
     get:
       summary: Bounds of the map
       responses:
-        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {west: {type: number}, south: {type: number}, east: {type: number}, north: {type: number}}}}}}
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {west: {type: number}, south: {type: number}, east: {type: number}, north: {type: number}, data: {type: string, description: Changes with the data of the server}}}}}}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/offline:
+    get:
+      summary: Estimated size of an area, in bytes
+      parameters:
+        - {name: west, in: query, required: true, schema: {type: number}}
+        - {name: south, in: query, required: true, schema: {type: number}}
+        - {name: east, in: query, required: true, schema: {type: number}}
+        - {name: north, in: query, required: true, schema: {type: number}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {download: {type: integer}, storage: {type: integer}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: Prepare an area for a phone
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [west, south, east, north], properties: {west: {type: number}, south: {type: number}, east: {type: number}, north: {type: number}}}}}}
+      responses:
+        "202": {$ref: "#/components/responses/Area"}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/offline/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      summary: State and files of an area
+      responses: {"200": {$ref: "#/components/responses/Area"}, default: {$ref: "#/components/responses/Error"}}
+    delete:
+      summary: Delete an area from the server
+      responses: {"204": {description: Deleted}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/offline/{id}/{file}:
+    get:
+      summary: File of an area, whole or by byte ranges
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: file, in: path, required: true, schema: {enum: [map.pmtiles, roads.tar.gz, places.tsv.gz]}}
+      responses: {"200": {description: Whole file}, "206": {description: Range}, default: {$ref: "#/components/responses/Error"}}
   /map/region.pmtiles:
     get:
       summary: Map tiles, read by byte ranges

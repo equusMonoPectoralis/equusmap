@@ -100,6 +100,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                     }
                 }
                 Section(R.string.section_places)
+                Entry(R.drawable.ic_download, stringResource(R.string.offline_maps), stringResource(R.string.offline_maps_text)) { onPage(Page.AREAS) }
                 Entry(R.drawable.ic_star, stringResource(R.string.saved_places), stringResource(R.string.saved_places_text)) { onPage(Page.FAVORITES) }
                 Option(R.string.sync_favorites, R.string.sync_favorites_text, data.syncFavorites) { on -> model.update { it.copy(syncFavorites = on) } }
                 Section(R.string.section_privacy)

@@ -10,7 +10,7 @@
 
 | Map | Place | Route | Navigation | Night |
 |---|---|---|---|---|
-| ![Map](docs/images/map.webp) | ![Place](docs/images/place.webp) | ![Route](docs/images/route.webp) | ![Navigation](docs/images/navigation.webp) | ![Night navigation](docs/images/navigation-dark.webp) |
+| ![Map](docs/images/map.webp) | ![Place](docs/images/place.webp) | ![Route](docs/images/route.webp) | ![Navigation](docs/images/navigation.webp) | ![Map layers](docs/images/layers.webp) |
 
 Your phone talks to your server and to nothing else. No Google Play Services, no account, no key, no telemetry.
 
@@ -42,7 +42,7 @@ The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](doc
 
 ## Features
 
-| | 0.1 | Later |
+| | Now | Later |
 |---|---|---|
 | Vector map, light and dark | yes | |
 | Address and place search | yes | |
@@ -50,7 +50,7 @@ The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](doc
 | New route only after 8 s more than 40 m away | yes | |
 | Saved places, optional sync, export and import | yes | |
 | Trip history, off by default | yes | |
-| Offline areas | | 0.2 |
+| Offline areas: map, search, routes, guidance | yes (0.2) | |
 | French | | 0.3 |
 | Restaurants, fuel and charging along the way | | 0.4 |
 | Public transport | | 0.5 |

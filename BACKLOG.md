@@ -27,11 +27,22 @@ Status: to do, in progress, done, blocked. "Done" means built and tested; the ev
 
 Still open for A9: voice, QR camera, battery and a real drive on real phones; TalkBack by hand; France as a whole; SWAG and WireGuard on a real network.
 
+## 0.2
+
+| ID | Feature | Tasks | Acceptance criteria | Branch | Status |
+|---|---|---|---|---|---|
+| O1 | Look | Layers panel at the top right, route fields at the top, map colours, position, pin | Checked on small, wide and large-font screens | feature/design | done |
+| O2 | Feasibility | Sizes and engines | Figures in ADR 0006 | feature/offline | done |
+| O3 | Areas on the server | Cut the map, the roads and the addresses; resume; delete | Unit tests; Monaco in CI | feature/offline | done |
+| O4 | Areas on the phone | Choice, size, download, resume, update, delete | Download cut and app killed, then resumed | feature/offline | done |
+| O5 | Without the server | Map, search, routes, guidance, rerouting, return to the server | Simulated drive with two route changes and no server; API 29 and 36 | feature/offline | done |
+
+Not verified: a real phone away from home, a country the size of France, memory use on a small phone.
+
 ## Later
 
 | Version | Content |
 |---|---|
-| 0.2 | Download an area and work offline (map, search, routes, rerouting), after a feasibility study with data sizes |
 | 0.3 | Walking, cycling, intermediate stops, French |
 | 0.4 | Search along the route: restaurants, fuel, charging, hotels |
 | 0.5 | Public transport (GTFS, for example with MOTIS) |

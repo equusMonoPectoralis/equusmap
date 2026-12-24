@@ -40,13 +40,14 @@ fun routeRequest(from: Point, to: Point, language: String, alternatives: Int, he
 
 suspend fun ServerClient.routes(from: Point, to: Point, language: String, alternatives: Int = 2, heading: Double? = null): List<Route> {
     val answer = route(routeRequest(from, to, language, alternatives, heading))
-    return withContext(Dispatchers.Default) {
-        try {
-            createOsrmResponseParser(6u).parseResponse(answer.encodeToByteArray())
-        } catch (e: ParsingException) {
-            throw ServerException(Problem.SERVER, e)
-        }
-    }.ifEmpty { throw ServerException(Problem.NO_ROUTE) }
+    return withContext(Dispatchers.Default) { parseRoutes(answer) }
 }
+
+/** Reads the answer of the routing engine, on the server or on the phone. */
+fun parseRoutes(answer: String): List<Route> = try {
+    createOsrmResponseParser(6u).parseResponse(answer.encodeToByteArray())
+} catch (e: ParsingException) {
+    throw ServerException(Problem.SERVER, e)
+}.ifEmpty { throw ServerException(Problem.NO_ROUTE) }
 
 val Route.durationSeconds: Double get() = steps.sumOf { it.duration }

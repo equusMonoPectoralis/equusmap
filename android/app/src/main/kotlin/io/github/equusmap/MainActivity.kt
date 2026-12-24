@@ -39,9 +39,9 @@ class MainActivity : ComponentActivity() {
         openLink(intent)
     }
 
-    override fun onStart() { super.onStart(); model.startLocation() }
+    override fun onStart() { super.onStart(); model.startLocation(); model.backend.use(this, true) }
 
-    override fun onStop() { super.onStop(); model.stopLocation() }
+    override fun onStop() { super.onStop(); model.stopLocation(); model.backend.use(this, false) }
 
     private fun openLink(intent: Intent) {
         if (intent.action == Intent.ACTION_VIEW) intent.data?.let(model::open)

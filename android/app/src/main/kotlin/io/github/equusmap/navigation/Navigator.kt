@@ -19,10 +19,9 @@ import io.github.equusmap.data.Place
 import io.github.equusmap.data.Trip
 import io.github.equusmap.map.PhoneLocation
 import io.github.equusmap.net.Point
-import io.github.equusmap.net.ServerClient
+import io.github.equusmap.offline.Backend
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.net.durationSeconds
-import io.github.equusmap.net.routes
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 import uniffi.ferrostar.CourseFiltering
 import uniffi.ferrostar.NavigationControllerConfig
 import uniffi.ferrostar.Route
@@ -61,7 +61,7 @@ data class Guidance(
  * One navigation at a time. It belongs to the application, not to a screen, so
  * it goes on with the screen off; [NavigationService] keeps the process alive.
  */
-class Navigator(private val context: Context, private val store: AppStore, private val rerouting: RerouteConfig = RerouteConfig()) {
+class Navigator(private val context: Context, private val store: AppStore, private val backend: Backend, private val rerouting: RerouteConfig = RerouteConfig()) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val phone = PhoneLocation(context)
     private val guidance = MutableStateFlow<Guidance?>(null)
@@ -76,14 +76,14 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private var startedAt = 0L
     private var meters = 0.0
 
-    fun start(client: ServerClient, route: Route, destination: Place) {
+    fun start(route: Route, destination: Place) {
         stop()
         val guide = VoiceGuide(context, language, store.data.value.muted).also { it.start(); voice = it }
         monitor = RerouteMonitor(rerouting)
         val engine = FerrostarCore(
-            // Rerouting is decided by RerouteMonitor; the engine never asks for a route.
+            // The engine opens no connection: rerouting is decided by RerouteMonitor; the engine never asks for a route.
             CustomRouteProvider { _, _ -> throw UnsupportedOperationException() },
-            OkHttpClientProvider(client.http),
+            OkHttpClientProvider(OkHttpClient()),
             GpsProvider(phone),
             config(),
             null,
@@ -91,12 +91,13 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         engine.deviationHandler = RouteDeviationHandler { _, _, _ -> CorrectiveAction.DoNothing }
         engine.spokenInstructionObserver = guide
         core = engine
+        backend.use(this, true)
         startedAt = System.currentTimeMillis() / 1000
         meters = 0.0
         guidance.value = Guidance(destination, route.line(), metersLeft = route.distance, secondsLeft = route.durationSeconds)
         engine.startNavigation(route, config())
         context.startForegroundService(Intent(context, NavigationService::class.java))
-        scope.launch { engine.state.collect { onState(client, engine, it) } }
+        scope.launch { engine.state.collect { onState(engine, it) } }
     }
 
     /** Remembers the trip only when the user asked for a history. */
@@ -111,6 +112,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         record()
         scope.coroutineContext.cancelChildren()
         core?.stopNavigation()
+        backend.use(this, false)
         core = null
         voice?.shutdown()
         voice = null
@@ -125,7 +127,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         store.update { it.copy(muted = on) }
     }
 
-    private fun onState(client: ServerClient, engine: FerrostarCore, state: NavigationState) {
+    private fun onState(engine: FerrostarCore, state: NavigationState) {
         when (val trip = state.tripState) {
             is TripState.Navigating -> {
                 meters = maxOf(meters, trip.summary.snappedDistanceTraveled)
@@ -139,7 +141,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
                 }
                 if (trip.userLocation.timestamp != lastFix) {
                     lastFix = trip.userLocation.timestamp
-                    checkRoute(client, engine, trip)
+                    checkRoute(engine, trip)
                 }
             }
             is TripState.Complete -> guidance.update { it?.copy(arrived = true, metersLeft = 0.0, secondsLeft = 0.0) }
@@ -147,11 +149,11 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         }
     }
 
-    private fun checkRoute(client: ServerClient, engine: FerrostarCore, trip: TripState.Navigating) {
+    private fun checkRoute(engine: FerrostarCore, trip: TripState.Navigating) {
         val current = guidance.value ?: return
         val raw = trip.userLocation
         val at = Point(raw.coordinates.lat, raw.coordinates.lng)
-        val decision = monitor.onPosition(distanceToLine(at, current.line), raw.horizontalAccuracy, SystemClock.elapsedRealtime(), online())
+        val decision = monitor.onPosition(distanceToLine(at, current.line), raw.horizontalAccuracy, SystemClock.elapsedRealtime(), online() || backend.areas.covering(at, current.destination.let { Point(it.lat, it.lon) }) != null)
         // Away from the route, the map must show where the phone really is.
         val shown = if (decision.status == RouteStatus.ON_ROUTE) trip.snappedUserLocation else raw
         if (decision.status == RouteStatus.ON_ROUTE) lastAttemptFailed = false
@@ -163,7 +165,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
             try {
                 val heading = raw.courseOverGround?.degrees?.toDouble()
                 val to = Point(current.destination.lat, current.destination.lon)
-                val route = client.routes(at, to, language, alternatives = 0, heading = heading).first()
+                val route = backend.routes(at, to, language, alternatives = 0, heading = heading).first()
                 engine.replaceRoute(route, config())
                 monitor.onRouteReplaced()
                 lastAttemptFailed = false

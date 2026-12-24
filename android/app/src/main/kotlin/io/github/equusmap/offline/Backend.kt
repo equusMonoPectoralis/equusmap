@@ -1,0 +1,120 @@
+package io.github.equusmap.offline
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import io.github.equusmap.data.Place
+import io.github.equusmap.net.Point
+import io.github.equusmap.net.Problem
+import io.github.equusmap.net.Region
+import io.github.equusmap.net.ServerClient
+import io.github.equusmap.net.ServerException
+import io.github.equusmap.net.parseRoutes
+import io.github.equusmap.net.routeRequest
+import io.github.equusmap.net.routes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uniffi.ferrostar.Route
+
+/**
+ * Answers from the server when it can be reached, and from the areas stored on
+ * this phone otherwise. The screens and the guidance do not see the difference.
+ */
+class Backend(context: Context, val areas: Areas) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val network = context.getSystemService(ConnectivityManager::class.java)
+    private val away = MutableStateFlow(network.activeNetwork == null)
+
+    /** True while the server cannot be reached. */
+    val offline: StateFlow<Boolean> = away.asStateFlow()
+    private var probe: Job? = null
+
+    var client: ServerClient? = null
+        set(value) {
+            field = value
+            value?.onFailure = { scope.launch { if (!away.value && checking?.isActive != true) checking = launch { check() } } }
+            away.value = network.activeNetwork == null
+        }
+
+    private val users = mutableSetOf<Any>()
+    private var checking: Job? = null
+
+    /** The server is only looked for while a screen or the guidance needs it. */
+    fun use(by: Any, on: Boolean) {
+        if (on) users += by else users -= by
+        if (on && away.value) watch()
+    }
+
+    init {
+        network.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { scope.launch { if (away.value) { probe?.cancel(); watch() } } }
+            override fun onLost(network: Network) { scope.launch { lost() } }
+        })
+    }
+
+    private fun lost() { away.value = true; watch() }
+
+    private fun watch() {
+        if (probe?.isActive == true) return
+        probe = scope.launch {
+            while (users.isNotEmpty() && away.value) {
+                if (network.activeNetwork != null) check()
+                if (away.value) delay(RETRY_MILLIS)
+            }
+        }
+    }
+
+    /** Asks the server for a sign of life. */
+    private suspend fun check() {
+        val c = client ?: return
+        try {
+            c.quick.health()
+            away.value = false
+        } catch (e: ServerException) {
+            if (e.problem == Problem.UNREACHABLE) lost()
+        }
+    }
+
+    private suspend fun <T> answer(local: (() -> T)?, remote: suspend (ServerClient) -> T): T {
+        val c = client ?: throw ServerException(Problem.UNREACHABLE)
+        if (local != null && away.value) return withContext(Dispatchers.Default) { local() }
+        return try {
+            remote(if (local != null) c.quick else c).also { away.value = false }
+        } catch (e: ServerException) {
+            if (e.problem != Problem.UNREACHABLE) throw e
+            lost()
+            withContext(Dispatchers.Default) { (local ?: throw e)() }
+        }
+    }
+
+    suspend fun region(): Region = answer(areas.list.value.lastOrNull()?.let { { it.bounds } }) { it.region() }
+
+    suspend fun search(query: String, near: Point?, language: String): List<Place> {
+        val area = near?.let { areas.covering(it) } ?: areas.list.value.lastOrNull()
+        return answer(area?.let { { areas.places(it).search(query, near) } }) { it.search(query, near?.let { p -> p.lat to p.lon }, language) }
+    }
+
+    suspend fun reverse(at: Point, language: String): Place? =
+        answer(areas.covering(at)?.let { { areas.places(it).nearest(at) } }) { it.reverse(at.lat, at.lon, language) }
+
+    suspend fun routes(from: Point, to: Point, language: String, alternatives: Int = 2, heading: Double? = null): List<Route> =
+        answer(areas.covering(from, to)?.let { { parseRoutes(areas.router(it).route(routeRequest(from, to, language, alternatives, heading))) } }) {
+            it.routes(from, to, language, alternatives, heading)
+        }
+
+    /** The map to draw: an address on the server, or the text of a style that only uses local files. */
+    fun mapStyle(dark: Boolean, offline: Boolean, near: Point?): String? {
+        val area = if (offline) near?.let { areas.covering(it) } ?: areas.list.value.lastOrNull() else null
+        return area?.let { areas.style(it, dark) } ?: client?.styleUrl(dark)
+    }
+
+    private companion object { const val RETRY_MILLIS = 15_000L }
+}

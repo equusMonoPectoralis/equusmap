@@ -12,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 
 class ServerClientTest {
+    @get:org.junit.Rule val folder = org.junit.rules.TemporaryFolder()
     private val server = MockWebServer()
     private val other = MockWebServer()
 
@@ -75,5 +76,57 @@ class ServerClientTest {
             {"geometry":{"coordinates":[]},"properties":{"name":"broken"}}]}""",
         )
         assertEquals(listOf("7 Avenue de la Costa" to "98000 Monaco, Monaco", "Casino" to "Monaco"), places.map { it.name to it.detail })
+    }
+
+    private val content = "0123456789".repeat(100)
+    private val sha = java.security.MessageDigest.getInstance("SHA-256").digest(content.encodeToByteArray()).joinToString("") { "%02x".format(it) }
+
+    @Test fun `a download goes on where it stopped`() = runBlocking {
+        val dest = folder.newFile("map").apply { delete() }
+        java.io.File(dest.path + "." + sha.take(16)).writeText(content.take(300))
+        server.enqueue(MockResponse(code = 206, body = content.drop(300)))
+        var seen = 0L
+        client().download("f", dest, sha) { seen = it }
+        assertEquals(content, dest.readText())
+        assertEquals(1000L, seen)
+        val sent = server.takeRequest()
+        assertEquals("bytes=300-", sent.headers["Range"])
+        assertEquals("\"$sha\"", sent.headers["If-Range"])
+    }
+
+    @Test fun `a file that changed on the server starts again`() = runBlocking {
+        val dest = folder.newFile("map").apply { delete() }
+        java.io.File(dest.path + "." + sha.take(16)).writeText("something else")
+        server.enqueue(MockResponse(code = 200, body = content))
+        client().download("f", dest, sha) {}
+        assertEquals(content, dest.readText())
+    }
+
+    @Test fun `a damaged file is refused and not kept`() {
+        val dest = folder.newFile("map").apply { delete() }
+        assertEquals(Problem.INTERRUPTED, problem(200, "damaged") { download("f", dest, sha) {} })
+        assertEquals(emptyList<String>(), folder.root.list().orEmpty().toList())
+    }
+
+    @Test fun `a cut connection is tried again`() = runBlocking {
+        val dest = folder.newFile("map").apply { delete() }
+        server.enqueue(MockResponse(code = 502))
+        server.enqueue(MockResponse(code = 200, body = content))
+        client().download("f", dest, sha) {}
+        assertEquals(content, dest.readText())
+    }
+
+    @Test fun `offline answers of the server are understood`() {
+        assertEquals(Problem.EMPTY_AREA, problem(404, """{"error":{"code":"empty_area"}}""") { requestArea(Region(1.0, 1.0, 2.0, 2.0)) })
+        assertEquals(Problem.AREA_GONE, problem(404, """{"error":{"code":"unknown_area"}}""") { areaJob("x") })
+        assertEquals(Problem.UNREACHABLE, problem(502, "Bad gateway") { region() })
+    }
+
+    @Test fun `the phone is told when nothing answers`() {
+        var failures = 0
+        val c = client().apply { onFailure = { failures++ } }
+        server.close()
+        assertThrows(ServerException::class.java) { runBlocking { c.region() } }
+        assertEquals(1, failures)
     }
 }

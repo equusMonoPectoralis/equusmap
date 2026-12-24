@@ -31,7 +31,6 @@ flowchart LR
 
 ## Later versions
 
-- Offline areas: PMTiles supports extracts, and the same file format works on the phone.
 - Other modes and stops: the route body is passed to Valhalla unchanged.
 - iOS: MapLibre and Ferrostar exist there, and `docs/openapi.yaml` describes the API.
 - Public transport: another service behind the same API.

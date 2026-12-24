@@ -119,8 +119,8 @@ func (s *server) areaSize(w http.ResponseWriter, r *http.Request, _ store.Device
 	}
 	// Addresses follow the density of the map closely enough for an estimate.
 	places = places * min(tiles, whole) / whole
-	// Measured on Île-de-France: roads shrink to 36 %, the address index takes 7 times its list.
-	reply(w, 200, map[string]int64{"download": tiles + roads*36/100 + places, "storage": tiles + roads + places*7})
+	// Measured on Île-de-France: roads shrink to 36 %, the address index takes 9 times its list.
+	reply(w, 200, map[string]int64{"download": tiles + roads*36/100 + places, "storage": tiles + roads + places*9})
 }
 
 func (s *server) cutArea(w http.ResponseWriter, r *http.Request, d store.Device) {

@@ -61,6 +61,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -78,11 +81,11 @@ import io.github.equusmap.map.MapContent
 import io.github.equusmap.map.MapEvents
 import io.github.equusmap.map.Tracking
 import io.github.equusmap.net.Point
-import io.github.equusmap.net.ServerClient
+import io.github.equusmap.offline.Area
 import io.github.equusmap.ui.theme.Space
 import kotlinx.coroutines.launch
 
-enum class Page { MAP, SETTINGS, FAVORITES, HISTORY }
+enum class Page { MAP, SETTINGS, FAVORITES, HISTORY, AREAS, AREA }
 
 @Composable
 fun AppScreen(model: MainViewModel, dark: Boolean) {
@@ -95,12 +98,14 @@ fun AppScreen(model: MainViewModel, dark: Boolean) {
         page == Page.SETTINGS -> SettingsScreen(model, state, data) { page = it }
         page == Page.FAVORITES -> FavoritesScreen(model, data) { page = it }
         page == Page.HISTORY -> HistoryScreen(model, state, data) { page = it }
-        else -> MapScreen(model, client, state, data, dark) { page = it }
+        page == Page.AREAS -> AreasScreen(model, state) { page = it }
+        page == Page.AREA -> AreaPicker(model, state, dark) { page = it }
+        else -> MapScreen(model, state, data, dark) { page = it }
     }
 }
 
 @Composable
-private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState, data: AppData, dark: Boolean, onPage: (Page) -> Unit) {
+private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark: Boolean, onPage: (Page) -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val position by model.position.collectAsStateWithLifecycle()
@@ -147,6 +152,15 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
         model.show(if (to != null) Panel.Spot(to) else Panel.None)
     }
 
+    // Without the server, the map comes from the area being looked at, or driven through.
+    val offline by model.offline.collectAsStateWithLifecycle()
+    val areas by model.areas.collectAsStateWithLifecycle()
+    var centre by remember { mutableStateOf(model.mapCentre) }
+    val look = guidance?.location?.let { Point(it.latitude, it.longitude) } ?: centre
+    var area by remember { mutableStateOf<Area?>(null) }
+    if (offline) look?.let { model.backend.areas.covering(it) }?.let { if (it != area) area = it }
+    val style = remember(dark, offline, areas, area) { model.backend.mapStyle(dark, offline, look) }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp || (maxWidth > maxHeight && maxWidth >= 600.dp)
         val landscape = maxWidth > maxHeight
@@ -154,7 +168,7 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
             var hidden by remember { mutableStateOf(0 to 0) }
             MapCanvas(
                 MapContent(
-                    styleUrl = client.styleUrl(dark), dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
+                    style = style, dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
                     pin = Point(g.destination.lat, g.destination.lon), routes = listOf(g.line), location = g.location ?: position,
                     tracking = if (state.following) Tracking.DRIVING else Tracking.NONE, overview = overview,
                     top = WindowTop() + hidden.first, bottom = hidden.second, start = if (landscape) WindowSide(left = true) + with(density) { SidePanel.roundToPx() } else 0, end = WindowSide(left = false),
@@ -179,16 +193,17 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
         val pin = (panel as? Panel.Spot)?.place ?: directions?.to
         MapCanvas(
             MapContent(
-                styleUrl = client.styleUrl(dark), dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
+                style = style, dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
                 pin = pin?.let { Point(it.lat, it.lon) }, routes = lines, selected = directions?.selected ?: 0,
                 location = position, tracking = if (state.following) Tracking.NORTH else Tracking.NONE,
                 top = header, compassTop = header + with(density) { 60.dp.roundToPx() }, bottom = bottom, start = start, end = WindowSide(left = false),
             ),
             remember(model) {
+                val onCentre = { p: Point -> centre = p }
                 object : MapEvents {
                     override fun onLongPress(at: Point) = model.longPress(at)
                     override fun onRouteTap(index: Int) = model.select(index)
-                    override fun onMoved(centre: Point) { model.mapCentre = centre }
+                    override fun onMoved(centre: Point) { model.mapCentre = centre; onCentre(centre) }
                     override fun onTrackingLost() = model.follow(false)
                 }
             },
@@ -236,7 +251,9 @@ private fun MapScreen(model: MainViewModel, client: ServerClient, state: UiState
             }
             Row(sides.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 Box(Modifier.weight(1f)) {
-                    (state.region as? Load.Failed)?.let {
+                    val failed = state.region as? Load.Failed
+                    if (failed == null && offline) OfflineNotice(areas.isNotEmpty())
+                    failed?.let {
                         Surface(Modifier.widthIn(max = 480.dp), shape = MaterialTheme.shapes.medium, shadowElevation = 3.dp) {
                             ProblemMessage(it.problem) { model.loadRegion() }
                         }
@@ -281,6 +298,19 @@ private fun WindowSide(left: Boolean): Int {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     return if (left) insets.getLeft(density, direction) else insets.getRight(density, direction)
+}
+
+@Composable
+private fun OfflineNotice(hasArea: Boolean) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, shadowElevation = 2.dp) {
+        Row(Modifier.padding(horizontal = Space.m, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            AppIcon(R.drawable.ic_offline, Modifier.size(18.dp))
+            Text(
+                stringResource(if (hasArea) R.string.offline_with_area else R.string.offline_without_area),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
 }
 
 /** Round button on the map. */

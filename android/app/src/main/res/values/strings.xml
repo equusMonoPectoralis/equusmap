@@ -138,6 +138,34 @@
     <string name="minutes">%1$d\u00A0min</string>
     <string name="hours_minutes">%1$d h %2$02d</string>
 
+    <string name="problem_empty_area">Your server has no map there.</string>
+    <string name="problem_interrupted">The download stopped. What was received is kept.</string>
+    <string name="problem_no_space">There is not enough free space on this phone.</string>
+    <string name="offline_maps">Offline maps</string>
+    <string name="offline_maps_text">Map, search and routes without your server</string>
+    <string name="offline_maps_help">When your server does not answer, the app uses these areas: map, search, routes and rerouting. They stay on this phone.</string>
+    <string name="no_area">No area on this phone yet.</string>
+    <string name="add_area">Add an area</string>
+    <string name="choose_area">Choose an area</string>
+    <string name="area_size">%1$d × %2$d km</string>
+    <string name="area_storage">%1$s to download, %2$s on this phone</string>
+    <string name="area_measuring">Measuring…</string>
+    <string name="mobile_data">You are using mobile data.</string>
+    <string name="download_area">Download this area</string>
+    <string name="download_region">Whole region · %1$s</string>
+    <string name="whole_region">Whole region</string>
+    <string name="area_number">Area %1$d</string>
+    <string name="area_detail">%1$s · %2$s</string>
+    <string name="area_outdated">%1$s · %2$s · tap to update</string>
+    <string name="remove_area">Delete “%1$s” from this phone?</string>
+    <string name="area_preparing">Your server is preparing the area…</string>
+    <string name="area_progress">%1$s of %2$s</string>
+    <string name="area_installing">Installing…</string>
+    <string name="downloading_area">Offline map: %1$s</string>
+    <string name="resume">Resume</string>
+    <string name="offline_with_area">Offline · map of this phone</string>
+    <string name="offline_without_area">Your server does not answer</string>
+
     <!-- Language of spoken and written guidance: the one of this file. -->
     <string name="guidance_language">en</string>
     <string name="navigation_channel">Navigation</string>

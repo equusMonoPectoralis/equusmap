@@ -50,6 +50,9 @@ fun Problem.text(): Int = when (this) {
     Problem.PREPARING -> R.string.problem_preparing
     Problem.NO_ROUTE -> R.string.problem_no_route
     Problem.HISTORY_OFF -> R.string.problem_history_off
+    Problem.EMPTY_AREA -> R.string.problem_empty_area
+    Problem.AREA_GONE, Problem.INTERRUPTED -> R.string.problem_interrupted
+    Problem.NO_SPACE -> R.string.problem_no_space
     Problem.SERVER -> R.string.problem_server
 }
 

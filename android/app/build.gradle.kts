@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.equusmap"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     // The release key never enters the repository: its path and passwords come from the environment.
     val keyFile = System.getenv("EQUUSMAP_KEYSTORE")
@@ -41,6 +41,10 @@ android {
             isUniversalApk = true
         }
     }
+    // Removes the debug symbols of the native libraries: 130 MB become 8 MB.
+    ndkVersion = "28.2.13676358"
+    // Only old emulators use 32-bit Intel.
+    packaging { jniLibs.excludes += "lib/x86/**" }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -68,6 +72,7 @@ dependencies {
     implementation(libs.zxing)
     implementation(libs.serialization.json)
     implementation(libs.splash)
+    implementation(libs.valhalla)
     coreLibraryDesugaring(libs.desugar)
     testImplementation(libs.junit)
     testImplementation(libs.mockwebserver)

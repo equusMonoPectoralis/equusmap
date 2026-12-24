@@ -2,11 +2,17 @@ package io.github.equusmap.net
 
 import io.github.equusmap.data.Place
 import io.github.equusmap.data.Trip
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -17,21 +23,26 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 /** What went wrong, in terms the user can act on. */
-enum class Problem { UNREACHABLE, CERTIFICATE, NOT_EQUUSMAP, TOO_OLD, WRONG_CODE, TOO_MANY_ATTEMPTS, SIGNED_OUT, PREPARING, NO_ROUTE, HISTORY_OFF, SERVER }
+enum class Problem {
+    UNREACHABLE, CERTIFICATE, NOT_EQUUSMAP, TOO_OLD, WRONG_CODE, TOO_MANY_ATTEMPTS, SIGNED_OUT, PREPARING, NO_ROUTE, HISTORY_OFF, SERVER,
+    EMPTY_AREA, AREA_GONE, NO_SPACE, INTERRUPTED,
+}
 
 class ServerException(val problem: Problem, cause: Throwable? = null) : IOException(problem.name, cause)
 
@@ -46,7 +57,17 @@ data class Health(
 )
 
 @Serializable
-data class Region(val west: Double, val south: Double, val east: Double, val north: Double)
+data class Region(val west: Double, val south: Double, val east: Double, val north: Double, val data: String = "")
+
+/** Files being prepared by the server for one area. */
+@Serializable
+data class AreaJob(val id: String, val status: String, val data: String, val files: List<AreaFile> = emptyList())
+
+@Serializable
+data class AreaFile(val name: String, val bytes: Long, val sha256: String)
+
+@Serializable
+data class AreaSize(val download: Long, val storage: Long)
 
 @Serializable
 private data class PairAnswer(val token: String)
@@ -64,10 +85,17 @@ val AppJson = Json { ignoreUnknownKeys = true }
  * configured server fail before a connection is opened, including those of the
  * map renderer, which uses [http] too.
  */
-class ServerClient(val base: HttpUrl, private val token: String?) {
+class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long = 0) {
+    /** Called when a request got no answer, including those of the map. */
+    @Volatile var onFailure: () -> Unit = {}
+
+    /** Gives up early: for when the phone can answer by itself. */
+    val quick: ServerClient by lazy { ServerClient(base, token, 5) }
+
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(seconds, TimeUnit.SECONDS)
         .followRedirects(false)
         .addInterceptor(Interceptor { chain ->
             val request = chain.request()
@@ -77,14 +105,22 @@ class ServerClient(val base: HttpUrl, private val token: String?) {
             }
             val signed = request.newBuilder().header("User-Agent", "equusMap")
             token?.let { signed.header("Authorization", "Bearer $it") }
-            chain.proceed(signed.build())
+            try {
+                chain.proceed(signed.build())
+            } catch (e: IOException) {
+                if (!chain.call().isCanceled()) onFailure()
+                throw e
+            }
         })
         .build()
 
     fun url(path: String): HttpUrl = base.newBuilder().addPathSegments(path).build()
 
-    fun styleUrl(dark: Boolean): String = url("map/styles/${if (dark) "dark" else "light"}.json")
-        .newBuilder().addQueryParameter("base", base.toString().trimEnd('/')).build().toString()
+    fun styleUrl(dark: Boolean): String = styleUrl(dark, base.toString().trimEnd('/')).toString()
+
+    /** [address] is written in the style, in front of each file it uses. */
+    fun styleUrl(dark: Boolean, address: String): HttpUrl = url("map/styles/${if (dark) "dark" else "light"}.json")
+        .newBuilder().addQueryParameter("base", address).build()
 
     suspend fun health(): Health {
         val text = try {
@@ -125,6 +161,86 @@ class ServerClient(val base: HttpUrl, private val token: String?) {
     /** Raw OSRM answer of the routing engine. */
     suspend fun route(body: JsonObject): String = post("api/v1/route", body.toString())
 
+    private fun bounds(path: String, b: Region) = url(path).newBuilder()
+        .addQueryParameter("west", "${b.west}").addQueryParameter("south", "${b.south}")
+        .addQueryParameter("east", "${b.east}").addQueryParameter("north", "${b.north}").build()
+
+    suspend fun areaSize(b: Region): AreaSize = decode(get(bounds("api/v1/offline", b)))
+
+    suspend fun requestArea(b: Region): AreaJob =
+        decode(post("api/v1/offline", buildJsonObject { put("west", b.west); put("south", b.south); put("east", b.east); put("north", b.north) }.toString()))
+
+    suspend fun areaJob(id: String): AreaJob = decode(get(url("api/v1/offline/$id")))
+
+    suspend fun dropArea(id: String) { delete("api/v1/offline/$id") }
+
+    /** Saves a small file whole or not at all. */
+    suspend fun save(from: HttpUrl, dest: File) = receive(Request.Builder().url(from).build()) { response ->
+        val part = File(dest.path + ".part")
+        part.outputStream().use { response.body.byteStream().copyTo(it) }
+        if (!part.renameTo(dest)) throw StorageException(null)
+    }
+
+    /** Downloads a large file, going on where a previous attempt stopped, and checks it. */
+    suspend fun download(path: String, dest: File, sha256: String, onProgress: (Long) -> Unit) {
+        if (!dest.exists()) {
+            // The name holds the content: a part of another version is never continued.
+            val part = File(dest.path + "." + sha256.take(16))
+            var tries = 0
+            while (true) {
+                val before = part.length()
+                try {
+                    fetch(path, part, sha256, onProgress)
+                    break
+                } catch (e: ServerException) {
+                    // A phone changes network often: go on as long as something arrives.
+                    tries = if (part.length() > before) 0 else tries + 1
+                    if (e.problem != Problem.UNREACHABLE || tries >= DOWNLOAD_TRIES) throw e
+                    delay(tries * 2_000L)
+                }
+            }
+            if (withContext(Dispatchers.IO) { digest(part) } != sha256) {
+                part.delete()
+                throw ServerException(Problem.INTERRUPTED)
+            }
+            if (!part.renameTo(dest)) throw IOException("The file could not be stored")
+        }
+        onProgress(dest.length())
+    }
+
+    private suspend fun fetch(path: String, part: File, sha256: String, onProgress: (Long) -> Unit) {
+        val request = Request.Builder().url(url(path)).header("If-Range", "\"$sha256\"")
+        if (part.length() > 0) request.header("Range", "bytes=${part.length()}-")
+        receive(request.build(), accept = 416) { response ->
+            if (response.code == 416) return@receive // already complete
+            FileOutputStream(part, response.code == 206).use { out ->
+                val buffer = ByteArray(128 * 1024)
+                val input = response.body.byteStream()
+                var done = if (response.code == 206) part.length() else 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    try { out.write(buffer, 0, n) } catch (e: IOException) { throw StorageException(e) }
+                    done += n
+                    onProgress(done)
+                }
+            }
+        }
+    }
+
+    private fun digest(file: File): String {
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(128 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                hash.update(buffer, 0, n)
+            }
+        }
+        return hash.digest().joinToString("") { "%02x".format(it) }
+    }
+
     suspend fun revokeThisDevice() {
         val current = decode<Devices>(get(url("api/v1/devices"))).devices.find { it.current } ?: return
         delete("api/v1/devices/${current.id}")
@@ -160,15 +276,25 @@ class ServerClient(val base: HttpUrl, private val token: String?) {
         throw ServerException(Problem.SERVER, e)
     }
 
-    private suspend fun call(request: Request): String = withContext(Dispatchers.IO) {
+    private suspend fun call(request: Request): String = receive(request) { it.body.string() }
+
+    /** Stops the transfer when the coroutine is cancelled. */
+    private suspend fun <T> receive(request: Request, accept: Int = 200, read: (Response) -> T): T = coroutineScope {
+        val call = http.newCall(request)
+        val watcher = launch { try { awaitCancellation() } finally { call.cancel() } }
         try {
-            http.newCall(request).execute().use { response ->
-                val text = response.body.string()
-                if (!response.isSuccessful) throw ServerException(problemOf(response.code, text))
-                text
+            withContext(Dispatchers.IO) { answer(call, accept, read) }
+        } finally { watcher.cancel() }
+    }
+
+    private fun <T> answer(call: Call, accept: Int, read: (Response) -> T): T {
+        return try {
+            call.execute().use { response ->
+                if (!response.isSuccessful && response.code != accept) throw ServerException(problemOf(response.code, response.body.string()))
+                read(response)
             }
-        } catch (e: CancellationException) {
-            throw e
+        } catch (e: StorageException) {
+            throw ServerException(Problem.NO_SPACE, e)
         } catch (e: ServerException) {
             throw e
         } catch (e: SSLException) {
@@ -180,6 +306,10 @@ class ServerClient(val base: HttpUrl, private val token: String?) {
 
     private fun problemOf(status: Int, body: String): Problem = when {
         status == 401 -> Problem.SIGNED_OUT
+        status == 404 && "empty_area" in body -> Problem.EMPTY_AREA
+        status == 404 && "unknown_area" in body -> Problem.AREA_GONE
+        // A reverse proxy answers for a server that is stopped.
+        status == 502 || status == 504 -> Problem.UNREACHABLE
         status == 404 -> Problem.TOO_OLD // every address this app calls exists on a current server
         status == 403 && "invalid_code" in body -> Problem.WRONG_CODE
         status == 403 && "history_disabled" in body -> Problem.HISTORY_OFF
@@ -192,9 +322,12 @@ class ServerClient(val base: HttpUrl, private val token: String?) {
     companion object {
         /** Oldest server API this app can use. */
         const val API_VERSION = 1
+        private const val DOWNLOAD_TRIES = 5
         private val JSON = "application/json".toMediaType()
     }
 }
+
+private class StorageException(cause: IOException?) : IOException(cause)
 
 /** Reads the GeoJSON answer of Photon. */
 fun parsePlaces(text: String): List<Place> {
