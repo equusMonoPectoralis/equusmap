@@ -180,6 +180,31 @@
     <string name="offline_with_area">Using the map of this phone</string>
     <string name="offline_without_area">No offline map on this phone</string>
 
+    <string name="choose_map">Which map do you need?</string>
+    <string name="choose_map_text">Your server has no map yet. Tap the world, search, or use your position.</string>
+    <string name="search_region">Country or region</string>
+    <string name="no_region">No map with this name.</string>
+    <string name="near_you">Around you</string>
+    <string name="use_position">Use my position</string>
+    <string name="region_size">Your server downloads %1$s and needs up to %2$s of free space (it has %3$s).</string>
+    <string name="server_full">Your server does not have enough free space.</string>
+    <string name="heavy_region">This is a large map: it takes hours and a lot of memory. See PREPARE_MEMORY in the server guide.</string>
+    <string name="region_fixed">The map is set in the .env file of your server (REGION).</string>
+    <string name="region_not_owner">The person who installed this server chooses its map.</string>
+    <string name="use_map">Use this map</string>
+    <string name="current_map">Map in use</string>
+    <string name="replace_map">This map replaces the current one for everyone on this server. Search and routes pause while it is prepared.</string>
+    <string name="choose_other_map">Choose another map</string>
+    <string name="preparing_text">You can close the app: your server goes on alone. The map opens here as soon as it is drawn; addresses and routes follow.</string>
+    <string name="preparation_failed">The preparation failed. Your server will try again.</string>
+    <string name="step_map">Downloading the map…</string>
+    <string name="step_draw">Drawing the map…</string>
+    <string name="step_addresses">Downloading the addresses…</string>
+    <string name="step_sort">Sorting the addresses…</string>
+    <string name="world_description">World map. Tap to choose a region.</string>
+    <string name="server_map">Map of the server</string>
+    <string name="server_preparing">Being prepared</string>
+
     <!-- Language of spoken and written guidance: the one of this file. -->
     <string name="guidance_language">en</string>
     <string name="navigation_channel">Navigation</string>

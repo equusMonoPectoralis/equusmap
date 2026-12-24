@@ -41,6 +41,7 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory as P
@@ -49,6 +50,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Polygon
 
 /** How the camera moves with the phone. */
 enum class Tracking { NONE, NORTH, DRIVING }
@@ -64,6 +66,8 @@ data class MapContent(
     val openAt: Point? = null,
     /** Always seen from above, north up. */
     val flat: Boolean = false,
+    /** Rings of an area to point out. */
+    val shape: List<List<Point>> = emptyList(),
     val pin: Point? = null,
     val routes: List<List<Point>> = emptyList(),
     val selected: Int = 0,
@@ -90,6 +94,7 @@ interface MapEvents {
     fun onLongPress(at: Point)
     fun onRouteTap(index: Int)
     fun onMoved(centre: Point)
+    fun onTap(at: Point) = Unit
 
     /** The user moved the map: stop following. */
     fun onTrackingLost()
@@ -123,7 +128,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
                     val slop = 24 * resources.displayMetrics.density
                     val hit = m.queryRenderedFeatures(RectF(at.x - slop, at.y - slop, at.x + slop, at.y + slop), ROUTES)
                     val index = hit.firstOrNull()?.getNumberProperty("index")?.toInt()
-                    if (index != null) listener.onRouteTap(index)
+                    if (index != null) listener.onRouteTap(index) else listener.onTap(Point(p.latitude, p.longitude))
                     index != null
                 }
                 m.addOnCameraIdleListener {
@@ -171,6 +176,19 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         show("poi", content.options.places)
         show("building", !content.options.buildings3d || ready.getLayer("building-3d") == null)
         show("building-3d", content.options.buildings3d)
+    }
+    LaunchedEffect(ready, content.shape, content.top, content.bottom) {
+        val rings = content.shape.map { ring -> ring.map { it.geo() } }
+        ready.getSourceAs<GeoJsonSource>(SHAPE)?.setGeoJson(FeatureCollection.fromFeatures(rings.map { Feature.fromGeometry(Polygon.fromLngLats(listOf(it))) }))
+        val all = content.shape.flatten().map { LatLng(it.lat, it.lon) }
+        if (all.size > 2) {
+            val margin = (32 * res.displayMetrics.density).toInt()
+            val room = intArrayOf(content.start + margin, content.top + margin, content.end + margin, content.bottom + margin)
+            // Farther than needed: the neighbours tell where the area is.
+            m.getCameraForLatLngBounds(LatLngBounds.Builder().includes(all).build(), room)?.let { near ->
+                m.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(near).zoom((near.zoom - 1.5).coerceIn(0.0, 6.0)).build()))
+            }
+        }
     }
     val finish = content.routes.isNotEmpty()
     LaunchedEffect(ready, content.pin, finish, content.top, content.bottom, content.start) {
@@ -281,12 +299,25 @@ private fun BindLifecycle(view: MapView) {
 
 private const val ROUTES = "app-routes"
 private const val PIN = "app-pin"
+private const val SHAPE = "app-shape"
 private const val FINISH = "app-finish"
 
 private fun Point.geo() = org.maplibre.geojson.Point.fromLngLat(lon, lat)
 
+/** Countries from a file of the app: no server, no names. */
+fun worldStyle(dark: Boolean): String {
+    val (sea, land, border) = if (dark) Triple("#12303F", "#26302B", "#4A5750") else Triple("#A6D5EE", "#F3F1EA", "#B9C2BB")
+    return """{"version":8,"sources":{"world":{"type":"geojson","data":"asset://world.json"}},"layers":[
+        {"id":"sea","type":"background","paint":{"background-color":"$sea"}},
+        {"id":"land","type":"fill","source":"world","paint":{"fill-color":"$land"}},
+        {"id":"border","type":"line","source":"world","paint":{"line-color":"$border","line-width":0.8}}]}"""
+}
+
 /** Adds the app's own layers: routes below the names, the pin above everything. */
 private fun prepare(res: Resources, style: Style, dark: Boolean) {
+    style.addSource(GeoJsonSource(SHAPE))
+    style.addLayer(FillLayer(SHAPE, SHAPE).withProperties(P.fillColor(RouteColors.selected(dark)), P.fillOpacity(0.25f)))
+    style.addLayer(LineLayer("$SHAPE-line", SHAPE).withProperties(P.lineColor(RouteColors.selected(dark)), P.lineWidth(2.5f)))
     style.addSource(GeoJsonSource(ROUTES))
     style.addSource(GeoJsonSource(PIN))
     val selected = Expression.get("selected")

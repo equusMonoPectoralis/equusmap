@@ -60,6 +60,9 @@ get() { curl -s -H "Authorization: Bearer $token" "$@"; }
 has "token required" "$(curl -s "$url/map/region.pmtiles")" unauthorized
 has "map" "$(get -r 0-6 "$url/map/region.pmtiles")" PMTiles
 has "region" "$(get "$url/api/v1/region")" '"west":7.'
+has "setup" "$(get "$url/api/v1/setup")" '"state":"ready","region":"Custom","name":"Custom","fixed":true'
+has "region set in .env wins" "$(get -X PUT "$url/api/v1/setup" -d '{"region":"malta"}')" region_fixed
+get --compressed "$url/api/v1/regions" | grep -q '"id":"monaco"' || fail "list of regions"
 has "style" "$(get "$url/map/styles/dark.json")" "pmtiles://$url/map/region.pmtiles"
 has "address" "$(get -G --data-urlencode "q=7 avenue de la costa" "$url/api/v1/search")" '"housenumber":"7"'
 has "reverse" "$(get "$url/api/v1/reverse?lat=43.7396&lon=7.4273")" Monaco

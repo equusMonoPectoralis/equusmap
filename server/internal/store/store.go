@@ -293,3 +293,10 @@ func (s *Store) DeleteUser(userID int64) error {
 	_, err := s.db.Exec(`DELETE FROM users WHERE id=?`, userID)
 	return err
 }
+
+// IsFirstUser tells whether this is the person who installed the server.
+func (s *Store) IsFirstUser(id int64) (bool, error) {
+	var first int64
+	err := s.db.QueryRow("SELECT MIN(id) FROM users").Scan(&first)
+	return first == id, err
+}

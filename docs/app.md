@@ -6,6 +6,8 @@ Android 10 or later. No Google Play Services needed.
 
 Type the address and port of your server, then the pairing code, or scan the QR code. HTTPS is used by default. Plain HTTP is accepted only for a home or VPN address, after a warning. The address can be changed later in the settings without pairing again.
 
+If the server has no map yet, the app shows the world. Choose a region by touching it, by searching its name, or from your position; touching again goes from a region to its country. You can close the app while the server works. The map opens as soon as it is drawn; addresses and routes follow.
+
 ## Use
 
 - **Search** at the top. Long press the map for any other point.

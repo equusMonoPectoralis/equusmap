@@ -22,13 +22,14 @@ services:
       timeout: 6s
       start_period: 10s
 
-  # Downloads and builds the data of the region, then stops.
+  # Downloads and builds the map chosen in the app, then waits for another choice.
   prepare:
     <<: *server
-    command: ["prepare"]
-    restart: on-failure:5
+    command: ["prepare", "--watch"]
+    restart: unless-stopped
     environment:
-      REGION: ${REGION:-monaco}
+      REGION: ${REGION:-}
+      REGION_NAME: ${REGION_NAME:-}
       REGION_PBF_URL: ${REGION_PBF_URL:-}
       REGION_ADDRESSES_URL: ${REGION_ADDRESSES_URL:-}
       REGION_OUTLINE_URL: ${REGION_OUTLINE_URL:-}
@@ -55,10 +56,25 @@ services:
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |
-        until [ -f /custom_files/.ready ]; do sleep 3; done
-        exec /valhalla/scripts/docker-entrypoint.sh build_tiles
+        # Serves the roads, and builds them again when .ready names other data.
+        cd /custom_files; child=
+        trap 'kill -- -$$child 2>/dev/null; wait; exit 0' TERM INT
+        while :; do
+          until [ -s .ready ]; do sleep 3 & wait $$!; done
+          want=$$(cat .ready)
+          [ "$$(cat .built 2>/dev/null)" = "$$want" ] || rm -rf .built valhalla_tiles valhalla_tiles.tar admins.sqlite file_hashes.txt
+          setsid /valhalla/scripts/docker-entrypoint.sh build_tiles & child=$$!
+          while [ "$$(cat .ready)" = "$$want" ]; do
+            kill -0 $$child 2>/dev/null || exit 1
+            if [ ! -f .built ] && curl -fs -o /dev/null http://127.0.0.1:8002/status; then echo "$$want" > .built; fi
+            sleep 5 & wait $$!
+          done
+          kill -- -$$child; wait $$child
+        done
     environment:
       use_tiles_ignore_pbf: "False"
+      # Only needed for routes at a given time, which the app does not ask for.
+      build_time_zones: "False"
       server_threads: ${ROUTING_THREADS:-2}
     # nocopy: otherwise this image would take ownership of the new volume
     volumes: ["routing:/custom_files:nocopy"]

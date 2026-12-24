@@ -157,6 +157,24 @@ paths:
       responses:
         "200": {description: OK, content: {application/json: {schema: {type: object, properties: {west: {type: number}, south: {type: number}, east: {type: number}, north: {type: number}, data: {type: string, description: Changes with the data of the server}}}}}}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/regions:
+    get:
+      summary: Maps the server can prepare, with their outline and sizes in bytes
+      responses:
+        "200": {description: OK (gzip), content: {application/json: {schema: {type: object, properties: {regions: {type: array, items: {type: object, properties: {id: {type: string}, name: {type: string}, parent: {type: string}, codes: {type: array, items: {type: string}}, shape: {type: array, description: "Rings of [longitude, latitude]", items: {type: array, items: {type: array, items: {type: number}}}}, download: {type: integer}, storage: {type: integer}}}}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/setup:
+    get:
+      summary: Chosen map and progress of its preparation
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {state: {type: string, enum: [choose, preparing, ready, failed]}, region: {type: string}, name: {type: string}, fixed: {type: boolean, description: Set by REGION on the server}, step: {type: integer, description: "1 map download, 2 map drawing, 3 address download, 4 address index"}, done: {type: integer}, total: {type: integer}, error: {type: string}, map_ready: {type: boolean}, can_choose: {type: boolean}, free: {type: integer, description: Free bytes on the server}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      summary: Choose the map of the server. First person only; 409 when REGION is set
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [region], properties: {region: {type: string}}}}}}
+      responses:
+        "204": {description: Preparation will start}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/offline:
     get:
       summary: Estimated size of an area, in bytes

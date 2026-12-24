@@ -74,6 +74,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
     var test by remember { mutableStateOf<Load<Health>>(Load.Idle) }
     var changing by rememberSaveable { mutableStateOf(false) }
     var leaving by rememberSaveable { mutableStateOf(false) }
+    val setup by model.setup.collectAsStateWithLifecycle()
     val offline by model.offline.collectAsStateWithLifecycle()
     suspend fun check() {
         test = Load.Loading
@@ -95,6 +96,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                 }
             }
             Group(R.string.section_places) {
+                setup?.let { s -> Item(R.drawable.ic_world, GREEN, stringResource(R.string.server_map), if (s.ready) s.name else stringResource(R.string.server_preparing), { Chevron() }) { onPage(Page.REGION) } }
                 Item(R.drawable.ic_download, BLUE, stringResource(R.string.offline_maps), stringResource(R.string.offline_maps_text), { Chevron() }) { onPage(Page.AREAS) }
                 Item(R.drawable.ic_star, AMBER, stringResource(R.string.saved_places), stringResource(R.string.saved_places_text), { Chevron() }) { onPage(Page.FAVORITES) }
                 Option(R.string.sync_favorites, R.string.sync_favorites_text, data.syncFavorites, icon = R.drawable.ic_sync, color = GREEN) { on -> model.update { it.copy(syncFavorites = on) } }

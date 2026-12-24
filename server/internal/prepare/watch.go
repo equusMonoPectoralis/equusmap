@@ -1,0 +1,153 @@
+package prepare
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/equusMonoPectoralis/equusmap/server/internal/regions"
+)
+
+// Choice is written by the API when someone picks a map in the app.
+type Choice struct {
+	Region string `json:"region"`
+	At     int64  `json:"at"` // choosing the same map again retries it
+}
+
+const (
+	StateChoose    = "choose"
+	StatePreparing = "preparing"
+	StateReady     = "ready"
+	StateFailed    = "failed"
+)
+
+// Status tells the app how far the preparation is.
+type Status struct {
+	State  string `json:"state"`
+	Region string `json:"region,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Fixed  bool   `json:"fixed"` // set in .env: the app cannot change it
+	Step   int    `json:"step,omitempty"`
+	Done   int64  `json:"done,omitempty"`
+	Total  int64  `json:"total,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+func choicePath(dir string) string { return filepath.Join(dir, "region.json") }
+func statusPath(dir string) string { return filepath.Join(dir, "status.json") }
+
+func readJSON(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v)
+}
+
+func writeJSON(path string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".tmp", b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}
+
+func ReadStatus(dir string) Status {
+	var s Status
+	if readJSON(statusPath(dir), &s) != nil {
+		s.State = StateChoose
+	}
+	return s
+}
+
+func Choose(dir, region string) error {
+	return writeJSON(choicePath(dir), Choice{Region: region, At: time.Now().UnixNano()})
+}
+
+const (
+	poll       = 2 * time.Second
+	retryAfter = 10 * time.Minute
+)
+
+// Watch prepares the map of the configuration or, without one, the map chosen
+// in the app, then waits for another choice.
+func Watch(ctx context.Context, c Config, name string) error {
+	if err := os.MkdirAll(c.DataDir, 0o755); err != nil {
+		return err
+	}
+	fixed := c.PBF != ""
+	choice := func() (v Choice) {
+		if !fixed {
+			readJSON(choicePath(c.DataDir), &v)
+		}
+		return v
+	}
+	// wait returns when the choice is no longer v, or after limit.
+	wait := func(ctx context.Context, v Choice, limit time.Duration) {
+		end := time.Now().Add(limit)
+		for ctx.Err() == nil && choice() == v && (limit == 0 || time.Now().Before(end)) {
+			select {
+			case <-ctx.Done():
+			case <-time.After(poll):
+			}
+		}
+	}
+	for ctx.Err() == nil {
+		current := choice()
+		run, status := c, Status{Region: name, Name: name, Fixed: fixed}
+		if !fixed {
+			r, ok := regions.Find(current.Region)
+			if !ok {
+				if err := writeJSON(statusPath(c.DataDir), Status{State: StateChoose}); err != nil {
+					return err
+				}
+				c.Log.Info("waiting for a map to be chosen in the app")
+				wait(ctx, current, 0)
+				continue
+			}
+			run.Region = Region{PBF: r.PBF, Addresses: r.Addresses, Outline: r.Outline}
+			status.Region, status.Name = r.ID, r.Name
+		}
+		status.State = StatePreparing
+		last := time.Time{}
+		run.Report = func(step int, done, total int64) {
+			if step == status.Step && time.Since(last) < time.Second {
+				return
+			}
+			last = time.Now()
+			status.Step, status.Done, status.Total = step, done, total
+			if err := writeJSON(statusPath(c.DataDir), status); err != nil {
+				c.Log.Warn("cannot write the state", "error", err)
+			}
+		}
+		run.Report(0, 0, 0)
+		work, cancel := context.WithCancel(ctx)
+		go func() { wait(work, current, 0); cancel() }() // another choice stops the work in progress
+		err := Run(work, run)
+		changed := work.Err() != nil
+		cancel()
+		if ctx.Err() != nil {
+			return nil
+		}
+		if changed && err != nil {
+			continue
+		}
+		status.State, status.Step, status.Done, status.Total = StateReady, 0, 0, 0
+		limit := time.Duration(0)
+		if err != nil {
+			c.Log.Error("preparation failed", "error", err, "retry_in", retryAfter)
+			status.State, status.Error, limit = StateFailed, err.Error(), retryAfter
+		}
+		if err := errors.Join(writeJSON(statusPath(c.DataDir), status)); err != nil {
+			return err
+		}
+		wait(ctx, current, limit)
+	}
+	return nil
+}

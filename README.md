@@ -16,7 +16,7 @@ Your phone talks to your server and to nothing else. No Google Play Services, no
 
 ## Start a server
 
-You need Docker with Compose and a 64-bit x86 machine. These commands set up Monaco, the smallest region:
+You need Docker with Compose and a 64-bit x86 machine. These commands start the server:
 
 ```sh
 git clone https://github.com/equusMonoPectoralis/equusmap.git && cd equusmap/server
@@ -26,9 +26,9 @@ docker compose up -d
 docker compose exec api equusmap pair
 ```
 
-The last command shows a QR code and a pairing code for the app. Follow the preparation with `docker compose logs -f prepare`; it downloads 1.6 GB of addresses, even for Monaco.
+The last command shows a QR code and a pairing code for the app. The app then asks which part of the world you need, and the server prepares it.
 
-Then read the [server guide](docs/server.md): your region, HTTPS, Nginx, SWAG, Traefik, updates, backups.
+Then read the [server guide](docs/server.md): sizes, HTTPS, Nginx, SWAG, Traefik, updates, backups.
 
 ## Build the app
 

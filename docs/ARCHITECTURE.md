@@ -8,7 +8,7 @@ flowchart LR
   API --> Map[(region.pmtiles)]
   API --> Photon[photon: addresses]
   API --> Valhalla[valhalla: routes]
-  Prepare[prepare: runs once] --> Map
+  Prepare[prepare] --> Map
   Prepare --> Photon
   Prepare --> Valhalla
 ```
@@ -16,7 +16,7 @@ flowchart LR
 | Service | Image | Role |
 |---|---|---|
 | api | equusmap-server | Only open port. Checks the token, serves the map, forwards searches and routes |
-| prepare | equusmap-server | Downloads OpenStreetMap data, builds the map and the address index, stops |
+| prepare | equusmap-server | Downloads OpenStreetMap data, builds the map and the address index, then waits for another choice of region |
 | photon | equusmap-server | Address search. Photon has no official image, so its verified release is included |
 | valhalla | official | Routes |
 | caddy | official, optional | HTTPS for people without a reverse proxy |
@@ -26,7 +26,7 @@ flowchart LR
 - The app talks to one address: the server typed by the user.
 - Every route except `health` and `pair` needs a device token. The database holds token hashes, never tokens.
 - Logs hold the route name, status and duration. Never a query, position or token.
-- `prepare` is the only service that needs the Internet once images are downloaded. Valhalla also fetches time zone and speed data the first time it builds a region.
+- `prepare` is the only service that needs the Internet once images are downloaded. Valhalla also fetches a table of default speeds the first time it builds a region.
 - The API answers while data is being prepared, so the app can show what is missing.
 
 ## Later versions

@@ -26,19 +26,8 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-const (
-	geofabrik = "https://download.geofabrik.de/europe/"
-	frDump    = "https://download1.graphhopper.com/public/europe/france-monacco/photon-dump-france-monacco-1.0-latest.jsonl.zst"
-)
-
 // Region holds the sources of a map. Outline limits the address index.
 type Region struct{ PBF, Addresses, Outline string }
-
-var Presets = map[string]Region{
-	"monaco":        {geofabrik + "monaco-latest.osm.pbf", frDump, geofabrik + "monaco.poly"},
-	"ile-de-france": {geofabrik + "france/ile-de-france-latest.osm.pbf", frDump, geofabrik + "france/ile-de-france.poly"},
-	"france":        {geofabrik + "france-latest.osm.pbf", frDump, geofabrik + "france.poly"},
-}
 
 type Config struct {
 	Region
@@ -48,6 +37,7 @@ type Config struct {
 	Memory                         string // Java heap, for example 4g
 	Languages                      string
 	Update                         bool // look for newer data
+	Report                         func(step int, done, total int64)
 	Log                            *slog.Logger
 }
 
@@ -78,6 +68,9 @@ func Run(ctx context.Context, c Config) error {
 		}
 		return os.Rename(statePath+".tmp", statePath)
 	}
+	if c.Report == nil {
+		c.Report = func(int, int64, int64) {}
+	}
 	pbf := filepath.Join(c.RoutingDir, "region.osm.pbf")
 	mapFile := filepath.Join(c.DataDir, "map", "region.pmtiles")
 	index := filepath.Join(c.PhotonDir, "photon_data")
@@ -86,15 +79,13 @@ func Run(ctx context.Context, c Config) error {
 
 	if c.Update || !strings.HasPrefix(st.PBF, c.PBF+" ") || !exists(pbf) {
 		c.Log.Info("step 1/3: OpenStreetMap data")
+		c.Report(1, 0, 0)
 		sum, err := remoteMD5(ctx, c.PBF)
 		if err != nil {
 			return err
 		}
 		if key := c.PBF + " " + sum; st.PBF != key || !exists(pbf) {
-			if err := os.Remove(ready); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			if err := download(ctx, c.Log, c.PBF, pbf, sum); err != nil {
+			if err := download(ctx, c, 1, c.PBF, pbf, sum); err != nil {
 				return err
 			}
 			st.PBF = key
@@ -103,12 +94,19 @@ func Run(ctx context.Context, c Config) error {
 			}
 		}
 	}
-	if err := os.WriteFile(ready, nil, 0o644); err != nil {
-		return err
+	// The routing engine rebuilds its roads when this text changes.
+	if b, _ := os.ReadFile(ready); string(b) != st.PBF {
+		if err := os.WriteFile(ready+".tmp", []byte(st.PBF), 0o644); err != nil {
+			return err
+		}
+		if err := os.Rename(ready+".tmp", ready); err != nil {
+			return err
+		}
 	}
 
 	if key := st.PBF + " " + c.ToolVersion; st.Map != key || !exists(mapFile) {
 		c.Log.Info("step 2/3: map tiles")
+		c.Report(2, 0, 0)
 		if err := buildMap(ctx, c, pbf, mapFile); err != nil {
 			return fmt.Errorf("build map: %w", err)
 		}
@@ -121,6 +119,7 @@ func Run(ctx context.Context, c Config) error {
 	prefix := c.Addresses + " " + c.Outline + " " + c.Languages + " "
 	if c.Update || !strings.HasPrefix(st.Addresses, prefix) || !exists(index) || !exists(places) {
 		c.Log.Info("step 3/3: address index")
+		c.Report(3, 0, 0)
 		sum, err := remoteMD5(ctx, c.Addresses)
 		if err != nil {
 			return err
@@ -179,19 +178,19 @@ func remoteMD5(ctx context.Context, url string) (string, error) {
 }
 
 // download resumes a partial file, checks its MD5 sum, then moves it in place.
-func download(ctx context.Context, log *slog.Logger, url, dest, sum string) error {
+func download(ctx context.Context, c Config, step int, url, dest, sum string) error {
 	part := dest + "." + sum[:8] + ".part"
 	var err error
 	for try := range 5 {
 		if try > 0 {
-			log.Warn("download interrupted, retrying", "error", err)
+			c.Log.Warn("download interrupted, retrying", "error", err)
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-time.After(time.Duration(try*5) * time.Second):
 			}
 		}
-		if err = fetch(ctx, log, url, part); err == nil {
+		if err = fetch(ctx, c, step, url, part); err == nil {
 			break
 		}
 		if disk := (*os.PathError)(nil); errors.As(err, &disk) {
@@ -218,7 +217,7 @@ func download(ctx context.Context, log *slog.Logger, url, dest, sum string) erro
 	return os.Rename(part, dest)
 }
 
-func fetch(ctx context.Context, log *slog.Logger, url, part string) error {
+func fetch(ctx context.Context, c Config, step int, url, part string) error {
 	f, err := os.OpenFile(part, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return err
@@ -241,7 +240,7 @@ func fetch(ctx context.Context, log *slog.Logger, url, part string) error {
 			return err
 		}
 	}
-	p := &progress{log: log, name: filepath.Base(url), done: offset, total: offset + res.ContentLength, last: time.Now()}
+	p := &progress{c: c, step: step, name: filepath.Base(url), done: offset, total: offset + res.ContentLength, last: time.Now()}
 	if _, err := io.Copy(io.MultiWriter(f, p), res.Body); err != nil {
 		return err
 	}
@@ -249,7 +248,8 @@ func fetch(ctx context.Context, log *slog.Logger, url, part string) error {
 }
 
 type progress struct {
-	log         *slog.Logger
+	c           Config
+	step        int
 	name        string
 	done, total int64
 	last        time.Time
@@ -257,9 +257,12 @@ type progress struct {
 
 func (p *progress) Write(b []byte) (int, error) {
 	p.done += int64(len(b))
+	if p.c.Report != nil {
+		p.c.Report(p.step, p.done, p.total)
+	}
 	if time.Since(p.last) > 10*time.Second && p.total > 0 {
 		p.last = time.Now()
-		p.log.Info("downloading", "file", p.name, "percent", p.done*100/p.total, "total_mb", p.total/1e6)
+		p.c.Log.Info("downloading", "file", p.name, "percent", p.done*100/p.total, "total_mb", p.total/1e6)
 	}
 	return len(b), nil
 }
@@ -282,7 +285,7 @@ func buildMap(ctx context.Context, c Config, pbf, dest string) error {
 
 func buildAddresses(ctx context.Context, c Config, sum, index, places string) error {
 	dump := filepath.Join(c.DataDir, "cache", "addresses.jsonl.zst")
-	if err := download(ctx, c.Log, c.Addresses, dump, sum); err != nil {
+	if err := download(ctx, c, 3, c.Addresses, dump, sum); err != nil {
 		return err
 	}
 	var area Outline
@@ -302,7 +305,11 @@ func buildAddresses(ctx context.Context, c Config, sum, index, places string) er
 		return err
 	}
 	defer f.Close()
-	z, err := zstd.NewReader(f)
+	size := int64(0)
+	if st, err := f.Stat(); err == nil {
+		size = st.Size()
+	}
+	z, err := zstd.NewReader(&reading{f, func(done int64) { c.Report(4, done, size) }, 0})
 	if err != nil {
 		return err
 	}
@@ -345,6 +352,20 @@ func buildAddresses(ctx context.Context, c Config, sum, index, places string) er
 		return err
 	}
 	return os.Remove(dump)
+}
+
+// reading tells how much of a file was read.
+type reading struct {
+	io.Reader
+	told func(int64)
+	done int64
+}
+
+func (r *reading) Read(b []byte) (int, error) {
+	n, err := r.Reader.Read(b)
+	r.done += int64(n)
+	r.told(r.done)
+	return n, err
 }
 
 // Outline is a list of rings; a point is inside when it is in an odd number of them.

@@ -143,6 +143,14 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
         return decode<PairAnswer>(post("api/v1/pair", body.toString())).token
     }
 
+    suspend fun setup(): Setup = decode(get(url("api/v1/setup")))
+
+    suspend fun regions(): List<MapRegion> = decode<MapRegions>(get(url("api/v1/regions"))).regions
+
+    suspend fun chooseRegion(id: String) {
+        call(Request.Builder().url(url("api/v1/setup")).put(buildJsonObject { put("region", id) }.toString().toRequestBody(JSON)).build())
+    }
+
     suspend fun region(): Region = decode(get(url("api/v1/region")))
 
     suspend fun search(query: String, near: Pair<Double, Double>?, language: String): List<Place> {

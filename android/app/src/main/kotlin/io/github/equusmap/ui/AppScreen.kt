@@ -71,7 +71,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.equusmap.Load
 import io.github.equusmap.MainViewModel
 import io.github.equusmap.Panel
@@ -92,7 +95,7 @@ import io.github.equusmap.ui.theme.goodColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Page { MAP, SETTINGS, FAVORITES, HISTORY, AREAS, AREA }
+enum class Page { MAP, SETTINGS, FAVORITES, HISTORY, AREAS, AREA, REGION }
 
 @Composable
 fun AppScreen(model: MainViewModel, dark: Boolean) {
@@ -101,8 +104,15 @@ fun AppScreen(model: MainViewModel, dark: Boolean) {
     var page by rememberSaveable { mutableStateOf(Page.MAP) }
     val pages = rememberSaveableStateHolder()
     val client = model.client
+    val setup by model.setup.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(client) { if (client != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.watchSetup() } }
+    val server = setup
     when {
         data.sealedToken == null || client == null -> ConnectScreen(model, state, data.server)
+        server != null && page == Page.REGION -> RegionScreen(model, server, dark) { page = Page.MAP }
+        server != null && !server.mapReady && server.state == "choose" && server.canChoose -> RegionScreen(model, server, dark, null)
+        server != null && !server.mapReady -> PreparingScreen(model, server, dark) { page = Page.REGION }
         page == Page.SETTINGS -> SettingsScreen(model, state, data) { page = it }
         page == Page.FAVORITES -> FavoritesScreen(model, data) { page = it }
         page == Page.HISTORY -> HistoryScreen(model, state, data) { page = it }
@@ -264,6 +274,10 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                     if (failed == null) ConnectionNotice(offline || state.region is Load.Failed, model.backend.hasNetwork, areas.isNotEmpty(), { onPage(Page.SETTINGS) }) {
                         model.backend.retry()
                         if (state.region is Load.Failed) model.loadRegion()
+                    }
+                    val preparing = model.setup.collectAsStateWithLifecycle().value?.takeIf { !it.ready && it.mapReady && !offline }
+                    if (preparing != null) Surface({ onPage(Page.REGION) }, Modifier.widthIn(max = 360.dp), shape = RoundedCornerShape(20.dp), shadowElevation = 4.dp) {
+                        Column(Modifier.padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) { SetupProgress(preparing) }
                     }
                     failed?.let {
                         Surface(Modifier.widthIn(max = 480.dp), shape = MaterialTheme.shapes.medium, shadowElevation = 3.dp) {

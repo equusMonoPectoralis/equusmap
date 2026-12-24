@@ -23,6 +23,7 @@ import (
 
 	"github.com/equusMonoPectoralis/equusmap/server/internal/api"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/prepare"
+	"github.com/equusMonoPectoralis/equusmap/server/internal/regions"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/store"
 )
 
@@ -32,6 +33,8 @@ const usage = `equusmap - self-hosted maps and navigation
 
   serve                 run the API (default command of the container)
   prepare [--update]    build the data of the region; --update looks for newer data
+  prepare --watch       build the map chosen in the app, and stay for the next choice
+  regions               list the maps that can be prepared
   filter OUTLINE        keep the places of an address dump (stdin to stdout) inside a .poly file
   photon                run the address search engine
   pair [--user NAME]    show a single-use QR code to connect a phone
@@ -69,6 +72,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 		return serve(ctx)
 	case "prepare":
 		return prepareData(ctx, args)
+	case "regions":
+		return regions.List(os.Stdout)
 	case "filter":
 		return filter(args)
 	case "photon":
@@ -232,39 +237,54 @@ func checkPublicURL(v string) (string, error) {
 	return strings.TrimRight(v, "/"), nil
 }
 
-func region() (prepare.Region, error) {
-	name := env("REGION", "monaco")
-	if name == "custom" {
+// region returns the map set in the environment, or nothing when it is chosen in the app.
+func region() (prepare.Region, string, error) {
+	name := os.Getenv("REGION")
+	switch name {
+	case "":
+		return prepare.Region{}, "", nil
+	case "custom":
 		r := prepare.Region{PBF: os.Getenv("REGION_PBF_URL"), Addresses: os.Getenv("REGION_ADDRESSES_URL"), Outline: os.Getenv("REGION_OUTLINE_URL")}
 		if r.PBF == "" || r.Addresses == "" {
-			return r, errors.New("REGION=custom needs REGION_PBF_URL and REGION_ADDRESSES_URL")
+			return r, "", errors.New("REGION=custom needs REGION_PBF_URL and REGION_ADDRESSES_URL")
 		}
-		return r, nil
+		return r, env("REGION_NAME", "Custom"), nil
 	}
-	r, ok := prepare.Presets[name]
+	r, ok := regions.Find(name)
 	if !ok {
-		return r, fmt.Errorf("unknown REGION %q: use monaco, ile-de-france, france or custom", name)
+		return prepare.Region{}, "", fmt.Errorf("unknown REGION %q: leave it empty to choose in the app, or see the list with: equusmap regions", name)
 	}
-	return r, nil
+	return prepare.Region{PBF: r.PBF, Addresses: r.Addresses, Outline: r.Outline}, r.Name, nil
 }
 
 func prepareData(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("prepare", flag.ExitOnError)
 	update := fs.Bool("update", false, "look for newer data")
+	watch := fs.Bool("watch", false, "stay, and follow the map chosen in the app")
 	fs.Parse(args)
-	r, err := region()
+	r, name, err := region()
 	if err != nil {
 		return err
 	}
-	return prepare.Run(ctx, prepare.Config{
+	c := prepare.Config{
 		Region: r, DataDir: dataDir(), RoutingDir: env("ROUTING_DIR", "/routing"), PhotonDir: env("PHOTON_DIR", "/photon"),
 		PlanetilerJar: env("PLANETILER_JAR", "/app/planetiler.jar"), PhotonJar: env("PHOTON_JAR", "/app/photon.jar"),
 		ToolVersion: env("MAP_TOOL_VERSION", "unknown"), Memory: env("PREPARE_MEMORY", "2g"),
 		Languages: env("SEARCH_LANGUAGES", "en,fr,de"), Update: *update, Log: logger(),
-	})
+	}
+	if *watch {
+		return prepare.Watch(ctx, c, name)
+	}
+	if r.PBF == "" {
+		chosen, ok := regions.Find(prepare.ReadStatus(c.DataDir).Region)
+		if !ok {
+			return errors.New("no map chosen yet")
+		}
+		c.Region = prepare.Region{PBF: chosen.PBF, Addresses: chosen.Addresses, Outline: chosen.Outline}
+	}
+	return prepare.Run(ctx, c)
 }
 
-// filter makes a small address dump to share or to use with REGION=custom.
 func filter(args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: equusmap filter OUTLINE < dump.jsonl > region.jsonl")
@@ -284,27 +304,58 @@ func filter(args []string) error {
 }
 
 // photon waits for the first index, then becomes the search engine.
+// photon runs the search engine, and restarts it when a new index takes the place of the old one.
 func photon(ctx context.Context) error {
 	dir := filepath.Join(env("PHOTON_DIR", "/photon"), "photon_data")
-	for told := false; ; told = true {
-		if _, err := os.Stat(dir); err == nil {
-			break
+	log := logger()
+	for told := false; ctx.Err() == nil; {
+		index, err := os.Stat(dir)
+		if err != nil {
+			if !told {
+				log.Info("waiting for the address index")
+				told = true
+			}
+			sleep(ctx, 3*time.Second)
+			continue
 		}
-		if !told {
-			logger().Info("waiting for the address index")
+		cmd := exec.Command("java", "-Xmx"+env("PHOTON_MEMORY", "1g"), "-jar", env("PHOTON_JAR", "/app/photon.jar"),
+			"serve", "-data-dir", dir, "-listen-ip", "0.0.0.0", "-max-results", "20")
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Start(); err != nil {
+			return err
 		}
+		ended := make(chan error, 1)
+		go func() { ended <- cmd.Wait() }()
+		for same := true; same; {
+			select {
+			case err := <-ended:
+				return fmt.Errorf("the search engine stopped: %w", err)
+			case <-ctx.Done():
+				same = false
+			case <-time.After(3 * time.Second):
+				now, err := os.Stat(dir)
+				same = err != nil || os.SameFile(index, now) // absent for a moment while it is replaced
+			}
+		}
+		cmd.Process.Signal(syscall.SIGTERM)
 		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(3 * time.Second):
+		case <-ended:
+		case <-time.After(8 * time.Second):
+			cmd.Process.Kill()
+			<-ended
+		}
+		if ctx.Err() == nil {
+			log.Info("new address index")
 		}
 	}
-	bin, err := exec.LookPath("java")
-	if err != nil {
-		return err
+	return nil
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
 	}
-	return syscall.Exec(bin, []string{"java", "-Xmx" + env("PHOTON_MEMORY", "1g"), "-jar", env("PHOTON_JAR", "/app/photon.jar"),
-		"serve", "-data-dir", dir, "-listen-ip", "0.0.0.0", "-max-results", "20"}, os.Environ())
 }
 
 func pair(args []string) error {

@@ -16,12 +16,14 @@ import io.github.equusmap.data.TravelMode
 import io.github.equusmap.data.forNewServer
 import io.github.equusmap.map.PhoneLocation
 import io.github.equusmap.net.Health
+import io.github.equusmap.net.MapRegion
 import io.github.equusmap.net.PairLink
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
 import io.github.equusmap.net.Region
 import io.github.equusmap.net.ServerClient
 import io.github.equusmap.net.ServerException
+import io.github.equusmap.net.Setup
 import io.github.equusmap.net.parsePairLink
 import io.github.equusmap.offline.Area
 import java.util.Locale
@@ -99,6 +101,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     val offline: StateFlow<Boolean> = backend.offline
     val areas: StateFlow<List<Area>> = backend.areas.list
+    private val serverSetup = MutableStateFlow<Setup?>(null)
+
+    /** Null until the server told, or when it is too old to tell. */
+    val setup: StateFlow<Setup?> = serverSetup.asStateFlow()
+    private val catalogue = MutableStateFlow<Load<List<MapRegion>>>(Load.Idle)
+    val regions: StateFlow<Load<List<MapRegion>>> = catalogue.asStateFlow()
     private var searchJob: Job? = null
     private var routeJobs: List<Job> = emptyList()
     private var locationJob: Job? = null
@@ -130,10 +138,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val token = saved.sealedToken?.let(SecretBox::open)
         client = if (base != null && token != null) ServerClient(base, token) else null
         backend.client = client
+        serverSetup.value = null
+        catalogue.value = Load.Idle
         client?.let { c ->
             HttpRequestUtil.setOkHttpClient(c.http)
             loadRegion()
         } ?: if (saved.sealedToken != null) store.update { it.copy(sealedToken = null) } else Unit
+    }
+
+    /** Follows the preparation of the map while a screen shows it. */
+    suspend fun watchSetup() {
+        while (true) {
+            val before = serverSetup.value
+            val now = try { client?.quick?.setup() } catch (_: ServerException) { null }
+            if (now != null) {
+                serverSetup.value = now
+                val changed = before != null && (now.mapReady && !before.mapReady || now.ready && !before.ready || now.region != before.region)
+                if (now.mapReady && (changed || state.value.region is Load.Failed)) loadRegion()
+            }
+            delay(if (now?.ready == false) SETUP_MILLIS else SETUP_READY_MILLIS)
+        }
+    }
+
+    fun loadRegions() { if (catalogue.value !is Load.Ready) run({ catalogue.value = it }) { it.regions() } }
+
+    fun chooseRegion(id: String) = run<Unit>({ load -> if (load is Load.Failed) catalogue.value = load }) { c ->
+        c.chooseRegion(id)
+        serverSetup.update { it?.copy(state = "preparing", region = id, name = (catalogue.value as? Load.Ready)?.value?.find { r -> r.id == id }?.name ?: id, step = 0, done = 0, total = 0, error = "") }
+        delay(SETUP_MILLIS)
     }
 
     fun loadRegion() = run({ load -> ui.update { it.copy(region = load) } }) { backend.region() }
@@ -387,6 +419,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** "75004 Paris" */
         val TOWN = Regex("\\d{4,5} (.+)")
         const val TYPING_PAUSE_MILLIS = 250L
+        const val SETUP_MILLIS = 2_000L
+        const val SETUP_READY_MILLIS = 20_000L
         const val SYNC_PAUSE_MILLIS = 1_500L
     }
 }

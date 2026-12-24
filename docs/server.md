@@ -4,7 +4,7 @@
 
 | Region | Disk | Memory while preparing | Memory at rest | Preparation |
 |---|---|---|---|---|
-| Monaco | 0.9 GB of data | 2 GB allowed by default | about 0.45 GB | about 3 min + download |
+| Monaco | 0.9 GB of data | 2 GB allowed by default | about 0.45 GB | under 1 min + download |
 | Île-de-France | 2.7 GB of data, more while preparing | 4.5 GB for `prepare`, 1.6 GB for `valhalla` | about 0.65 GB | about 5 min + download |
 
 Add 1.1 GB for the images. Measured on a Ryzen 9 5900X with, for Île-de-France, `PREPARE_MEMORY=4g` and `ROUTING_THREADS=8`. A small server takes longer. The address download (1.6 GB, about 17 minutes from its public source) is not counted. France as a whole has not been measured.
@@ -17,10 +17,14 @@ Put `docker-compose.yml` and `example.env` in a folder, rename the second one `.
 
 ```sh
 docker compose up -d
-docker compose logs -f prepare
+docker compose exec api equusmap pair
 ```
 
-`all data is ready` ends the preparation. An interrupted download resumes, and a restart does not rebuild anything.
+Connect the app with this code. It shows a world map, proposes the regions around you and gives the size of each one. The server then downloads and builds the region you choose, and the app shows the progress. An interrupted download resumes, and a restart does not rebuild anything.
+
+There are 524 regions, from Monaco to whole countries. Only the first person created on the server chooses, because the map is the same for everyone. Change it later in Settings, **Map of the server**: the new map replaces the old one.
+
+To choose without the app, set `REGION` in `.env`. `docker compose run --rm api regions` lists the names. `docker compose logs -f prepare` follows the work.
 
 ## Settings
 
@@ -30,8 +34,8 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 |---|---|
 | `PUBLIC_URL` | Address the phone uses. Written in the QR code |
 | `EQUUSMAP_PORT`, `EQUUSMAP_BIND` | The only port opened. Use `127.0.0.1` if your proxy runs on the same machine |
-| `REGION` | `monaco`, `ile-de-france`, `france` or `custom` |
-| `REGION_PBF_URL`, `REGION_ADDRESSES_URL`, `REGION_OUTLINE_URL` | For `custom`: OpenStreetMap extract (.osm.pbf), [Photon dump](https://download1.graphhopper.com/public/) of the country (.jsonl.zst), Geofabrik outline (.poly) |
+| `REGION` | Empty: the map is chosen in the app. Otherwise a name from the list, such as `ile-de-france`, or `custom`. The app can then no longer change it |
+| `REGION_NAME`, `REGION_PBF_URL`, `REGION_ADDRESSES_URL`, `REGION_OUTLINE_URL` | For `custom`: name shown in the app, OpenStreetMap extract (.osm.pbf), [Photon dump](https://download1.graphhopper.com/public/) of the country (.jsonl.zst), Geofabrik outline (.poly) |
 | `SEARCH_LANGUAGES` | Languages of place names |
 | `PREPARE_MEMORY`, `PHOTON_MEMORY`, `ROUTING_THREADS` | Memory and processors |
 | `HISTORY_ENABLED` | Accept the trips of phones that opted in. Off by default |

@@ -45,6 +45,7 @@ Not verified: a real phone away from home, a country the size of France, memory 
 |---|---|---|---|---|---|
 | T1 | Settings | Groups, icons, state of the server as an icon | Light, dark, large font, server stopped | feature/travel-modes | done |
 | T2 | Walking and cycling | Choice with times, routes, guidance, rerouting | Simulated walk with a detour and no server | feature/travel-modes | done |
+| T5 | First map | Catalogue, choice on a world map, progress, change of region | Fresh server: Andorra, then Malta, from the app; unit tests | feature/first-map | done |
 | T3 | Stops on the way | | | | to do |
 | T4 | French | | | | to do |
 

@@ -66,14 +66,14 @@ func TestDownloadResumesAndChecks(t *testing.T) {
 	defer srv.Close()
 	dest := filepath.Join(t.TempDir(), "f")
 	os.WriteFile(dest+"."+sum[:8]+".part", []byte(content[:100]), 0o644)
-	if err := download(context.Background(), slog.Default(), srv.URL, dest, sum); err != nil {
+	if err := download(context.Background(), Config{Log: slog.Default()}, 1, srv.URL, dest, sum); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(dest); string(b) != content || ranges[0] != "bytes=100-" {
 		t.Fatalf("not resumed: %v", ranges)
 	}
 	bad := strings.Repeat("0", 32)
-	if err := download(context.Background(), slog.Default(), srv.URL, dest+"2", bad); err == nil || exists(dest+"2") {
+	if err := download(context.Background(), Config{Log: slog.Default()}, 1, srv.URL, dest+"2", bad); err == nil || exists(dest+"2") {
 		t.Fatal("corrupt file accepted")
 	}
 }

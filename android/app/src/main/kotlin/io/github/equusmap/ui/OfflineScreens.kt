@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-private fun size(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
+fun fileSize(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
 
 /** The areas kept on this phone. */
 @Composable
@@ -102,7 +102,7 @@ fun AreasScreen(model: MainViewModel, state: UiState, onPage: (Page) -> Unit) {
                 val outdated = current != null && current != area.data
                 Entry(
                     R.drawable.ic_download, area.name,
-                    stringResource(if (outdated) R.string.area_outdated else R.string.area_detail, size(area.bytes), day),
+                    stringResource(if (outdated) R.string.area_outdated else R.string.area_detail, fileSize(area.bytes), day),
                     trailing = { IconAction(R.drawable.ic_close, R.string.delete) { removing = area } },
                 ) {
                     if (outdated && download == null) scope.launch {
@@ -139,7 +139,7 @@ private fun DownloadCard(d: Download, onRetry: () -> Unit, onCancel: () -> Unit)
                 when {
                     problem != null -> stringResource(problem.text())
                     d.phase == Phase.PREPARING -> stringResource(R.string.area_preparing)
-                    d.phase == Phase.DOWNLOADING -> stringResource(R.string.area_progress, size(d.done), size(d.total))
+                    d.phase == Phase.DOWNLOADING -> stringResource(R.string.area_progress, fileSize(d.done), fileSize(d.total))
                     else -> stringResource(R.string.area_installing)
                 },
                 // Said once per step, not at every megabyte.
@@ -226,7 +226,7 @@ fun AreaPicker(model: MainViewModel, state: UiState, dark: Boolean, onPage: (Pag
                 Text(stringResource(R.string.area_size, across.roundToInt(), along.roundToInt()), style = MaterialTheme.typography.titleMedium)
                 Text(
                     when (val f = framed) {
-                        is Load.Ready -> stringResource(R.string.area_storage, size(f.value.download), size(f.value.storage))
+                        is Load.Ready -> stringResource(R.string.area_storage, fileSize(f.value.download), fileSize(f.value.storage))
                         is Load.Failed -> stringResource(f.problem.text())
                         else -> stringResource(R.string.area_measuring)
                     },
@@ -240,7 +240,7 @@ fun AreaPicker(model: MainViewModel, state: UiState, dark: Boolean, onPage: (Pag
                 }
                 (whole as? Load.Ready)?.value?.let { w ->
                     FilledTonalButton({ region?.let { choose(it.copy(data = ""), w, wholeName) } }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.download_region, size(w.download)))
+                        Text(stringResource(R.string.download_region, fileSize(w.download)))
                     }
                 }
             }
