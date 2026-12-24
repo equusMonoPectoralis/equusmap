@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,9 +32,12 @@ type env struct {
 func setup(t *testing.T, history bool) *env {
 	t.Helper()
 	e := &env{t: t, logs: &bytes.Buffer{}}
+	var one sync.Mutex // some searches ask the engine twice at the same time
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		if r.URL.Path != "/status" {
+			one.Lock()
+			defer one.Unlock()
 			e.seen = r.Method + " " + r.URL.String() + " " + string(b)
 		}
 		w.Write([]byte(`{"ok":true}`))
