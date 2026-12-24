@@ -147,7 +147,7 @@ func fetchFeed(ctx context.Context, c Config, url, path, old string) (string, er
 		return "", err
 	}
 	req.Header.Set("User-Agent", "equusmap-server")
-	res, err := http.DefaultClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}

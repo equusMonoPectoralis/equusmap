@@ -77,3 +77,22 @@ func TestDownloadResumesAndChecks(t *testing.T) {
 		t.Fatal("corrupt file accepted")
 	}
 }
+
+func TestSilentSourceIsGivenUp(t *testing.T) {
+	defer func(d time.Duration) { stall = d }(stall)
+	stall = 50 * time.Millisecond
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		w.Write([]byte("start"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	part := filepath.Join(t.TempDir(), "f")
+	if err := fetch(context.Background(), Config{Log: slog.Default()}, 1, srv.URL, part); err == nil {
+		t.Fatal("cut file accepted")
+	}
+	if b, _ := os.ReadFile(part); string(b) != "start" {
+		t.Fatalf("nothing kept to resume: %q", b)
+	}
+}

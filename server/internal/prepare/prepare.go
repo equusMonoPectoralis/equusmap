@@ -159,6 +159,15 @@ func replaceFile(path, text string) error {
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
+// stall is how long a source may stay silent before the download is tried again.
+var stall = 2 * time.Minute
+
+var client = &http.Client{Transport: func() http.RoundTripper {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = time.Minute
+	return t
+}()}
+
 func get(ctx context.Context, url string, offset int64) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -168,7 +177,7 @@ func get(ctx context.Context, url string, offset int64) (*http.Response, error) 
 	if offset > 0 {
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(offset, 10)+"-")
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -254,6 +263,11 @@ func fetch(ctx context.Context, c Config, step int, url, part string) error {
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// Without it, a source that stops sending would hold the preparation for ever.
+	silent := time.AfterFunc(stall, cancel)
+	defer silent.Stop()
 	res, err := get(ctx, url, offset)
 	if err != nil {
 		return err
@@ -267,7 +281,7 @@ func fetch(ctx context.Context, c Config, step int, url, part string) error {
 			return err
 		}
 	}
-	p := &progress{c: c, step: step, name: filepath.Base(url), done: offset, total: offset + res.ContentLength, last: time.Now()}
+	p := &progress{c: c, step: step, name: filepath.Base(url), done: offset, total: offset + res.ContentLength, last: time.Now(), silent: silent}
 	if _, err := io.Copy(io.MultiWriter(f, p), res.Body); err != nil {
 		return err
 	}
@@ -280,10 +294,12 @@ type progress struct {
 	name        string
 	done, total int64
 	last        time.Time
+	silent      *time.Timer
 }
 
 func (p *progress) Write(b []byte) (int, error) {
 	p.done += int64(len(b))
+	p.silent.Reset(stall)
 	if p.c.Report != nil {
 		p.c.Report(p.step, p.done, p.total)
 	}
