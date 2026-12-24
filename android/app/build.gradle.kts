@@ -28,6 +28,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Its rules keep hundreds of classes for an interface that this app does not use.
+            optimization { keepRules { ignoreFrom("io.github.rallista:valhalla-mobile") } }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
@@ -43,8 +45,16 @@ android {
     }
     // Removes the debug symbols of the native libraries: 130 MB become 8 MB.
     ndkVersion = "28.2.13676358"
-    // Only old emulators use 32-bit Intel, and Android no longer runs on the others.
-    packaging { jniLibs.excludes += setOf("lib/x86/**", "lib/armeabi/**", "lib/mips/**", "lib/mips64/**") }
+    packaging {
+        // Only old emulators use 32-bit Intel, and Android no longer runs on the others.
+        jniLibs.excludes += setOf("lib/x86/**", "lib/armeabi/**", "lib/mips/**", "lib/mips64/**")
+        // Compressed: the files to download are half as large, and the phone only keeps the engines it can run.
+        jniLibs.useLegacyPackaging = true
+        // One copy of each licence is enough.
+        resources.excludes += "META-INF/androidx/**/LICENSE.txt"
+    }
+    // The libraries bring their texts in 80 languages.
+    androidResources { localeFilters += setOf("en", "fr", "kab") }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
