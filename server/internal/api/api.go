@@ -30,8 +30,8 @@ const APIVersion = 1
 var styles embed.FS
 
 type Config struct {
-	Version, DataDir, FontsDir, PublicURL, PhotonURL, ValhallaURL string
-	HistoryEnabled                                                bool
+	Version, DataDir, RoutingDir, FontsDir, PublicURL, PhotonURL, ValhallaURL string
+	HistoryEnabled                                                            bool
 }
 
 type server struct {
@@ -40,30 +40,37 @@ type server struct {
 	log    *slog.Logger
 	client *http.Client
 	pairs  limiter
+	areas  areas
 }
 
 type handler func(http.ResponseWriter, *http.Request, store.Device)
 
 func New(cfg Config, db *store.Store, log *slog.Logger) http.Handler {
 	s := &server{cfg: cfg, db: db, log: log, client: &http.Client{Timeout: 30 * time.Second}}
+	s.areas.clean(s.areasDir())
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/v1/health", s.health)
 	m.HandleFunc("POST /api/v1/pair", s.pair)
 	for pattern, h := range map[string]handler{
-		"GET /api/v1/devices":           s.devices,
-		"DELETE /api/v1/devices/{id}":   s.revoke,
-		"POST /api/v1/favorites/sync":   s.syncFavorites,
-		"GET /api/v1/trips":             s.history(s.trips),
-		"PUT /api/v1/trips/{id}":        s.history(s.addTrip),
-		"DELETE /api/v1/trips":          s.deleteTrips,
-		"DELETE /api/v1/data":           s.deleteData,
-		"GET /api/v1/search":            s.search,
-		"GET /api/v1/reverse":           s.reverse,
-		"POST /api/v1/route":            s.route,
-		"GET /api/v1/region":            s.region,
-		"GET /map/region.pmtiles":       s.tiles,
-		"GET /map/styles/{name}":        s.style,
-		"GET /map/fonts/{font}/{range}": s.font,
+		"GET /api/v1/devices":             s.devices,
+		"DELETE /api/v1/devices/{id}":     s.revoke,
+		"POST /api/v1/favorites/sync":     s.syncFavorites,
+		"GET /api/v1/trips":               s.history(s.trips),
+		"PUT /api/v1/trips/{id}":          s.history(s.addTrip),
+		"DELETE /api/v1/trips":            s.deleteTrips,
+		"DELETE /api/v1/data":             s.deleteData,
+		"GET /api/v1/search":              s.search,
+		"GET /api/v1/reverse":             s.reverse,
+		"POST /api/v1/route":              s.route,
+		"GET /api/v1/region":              s.region,
+		"GET /api/v1/offline":             s.areaSize,
+		"POST /api/v1/offline":            s.cutArea,
+		"GET /api/v1/offline/{id}":        s.areaState,
+		"DELETE /api/v1/offline/{id}":     s.dropArea,
+		"GET /api/v1/offline/{id}/{file}": s.areaFile,
+		"GET /map/region.pmtiles":         s.tiles,
+		"GET /map/styles/{name}":          s.style,
+		"GET /map/fonts/{font}/{range}":   s.font,
 	} {
 		m.HandleFunc(pattern, s.auth(h))
 	}
@@ -448,7 +455,7 @@ func (s *server) region(w http.ResponseWriter, _ *http.Request, _ store.Device) 
 		return
 	}
 	degrees := func(at int) float64 { return float64(int32(binary.LittleEndian.Uint32(head[at:]))) / 1e7 }
-	reply(w, 200, map[string]float64{"west": degrees(102), "south": degrees(106), "east": degrees(110), "north": degrees(114)})
+	reply(w, 200, map[string]any{"west": degrees(102), "south": degrees(106), "east": degrees(110), "north": degrees(114), "data": s.dataVersion()})
 }
 
 // base is the address written in styles. A phone may reach the server by its

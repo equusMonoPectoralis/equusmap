@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/equusMonoPectoralis/equusmap/server/internal/offline"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -80,6 +81,7 @@ func Run(ctx context.Context, c Config) error {
 	pbf := filepath.Join(c.RoutingDir, "region.osm.pbf")
 	mapFile := filepath.Join(c.DataDir, "map", "region.pmtiles")
 	index := filepath.Join(c.PhotonDir, "photon_data")
+	places := filepath.Join(c.DataDir, "map", "places.tsv.gz")
 	ready := filepath.Join(c.RoutingDir, ".ready")
 
 	if c.Update || !strings.HasPrefix(st.PBF, c.PBF+" ") || !exists(pbf) {
@@ -117,14 +119,14 @@ func Run(ctx context.Context, c Config) error {
 	}
 
 	prefix := c.Addresses + " " + c.Outline + " " + c.Languages + " "
-	if c.Update || !strings.HasPrefix(st.Addresses, prefix) || !exists(index) {
+	if c.Update || !strings.HasPrefix(st.Addresses, prefix) || !exists(index) || !exists(places) {
 		c.Log.Info("step 3/3: address index")
 		sum, err := remoteMD5(ctx, c.Addresses)
 		if err != nil {
 			return err
 		}
-		if key := prefix + sum; st.Addresses != key || !exists(index) {
-			if err := buildAddresses(ctx, c, sum, index); err != nil {
+		if key := prefix + sum; st.Addresses != key || !exists(index) || !exists(places) {
+			if err := buildAddresses(ctx, c, sum, index, places); err != nil {
 				return fmt.Errorf("build addresses: %w", err)
 			}
 			st.Addresses = key
@@ -278,7 +280,7 @@ func buildMap(ctx context.Context, c Config, pbf, dest string) error {
 	return os.Rename(tmp, dest)
 }
 
-func buildAddresses(ctx context.Context, c Config, sum, index string) error {
+func buildAddresses(ctx context.Context, c Config, sum, index, places string) error {
 	dump := filepath.Join(c.DataDir, "cache", "addresses.jsonl.zst")
 	if err := download(ctx, c.Log, c.Addresses, dump, sum); err != nil {
 		return err
@@ -318,9 +320,18 @@ func buildAddresses(ctx context.Context, c Config, sum, index string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	kept, filterErr := Filter(z, in, area)
+	// The same lines feed the search engine and the list for offline phones.
+	pr, pw := io.Pipe()
+	listed := make(chan error, 1)
+	go func() {
+		err := offline.BuildPlaces(pr, places, strings.Split(c.Languages, ","))
+		pr.CloseWithError(err)
+		listed <- err
+	}()
+	kept, filterErr := Filter(z, io.MultiWriter(in, pw), area)
 	in.Close()
-	if err := errors.Join(filterErr, cmd.Wait()); err != nil {
+	pw.CloseWithError(filterErr)
+	if err := errors.Join(filterErr, <-listed, cmd.Wait()); err != nil {
 		return err
 	}
 	if kept == 0 {

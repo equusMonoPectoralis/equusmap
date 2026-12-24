@@ -49,7 +49,7 @@ func setup(t *testing.T, history bool) *env {
 	}
 	t.Cleanup(func() { db.Close() })
 	e.db, e.dir = db, dir
-	e.h = New(Config{Version: "test", DataDir: dir, FontsDir: filepath.Join(dir, "fonts"),
+	e.h = New(Config{Version: "test", DataDir: dir, RoutingDir: dir, FontsDir: filepath.Join(dir, "fonts"),
 		PhotonURL: engine.URL, ValhallaURL: engine.URL, HistoryEnabled: history}, db,
 		slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	e.token = e.pair("me")
@@ -96,6 +96,7 @@ func TestEverythingButHealthNeedsAToken(t *testing.T) {
 	e.token = ""
 	e.want(e.do("GET", "/api/v1/health", ""), 200)
 	for _, c := range [][2]string{
+		{"GET", "/api/v1/offline"}, {"POST", "/api/v1/offline"}, {"GET", "/api/v1/offline/x"}, {"DELETE", "/api/v1/offline/x"}, {"GET", "/api/v1/offline/x/map.pmtiles"},
 		{"GET", "/api/v1/devices"}, {"DELETE", "/api/v1/devices/x"}, {"POST", "/api/v1/favorites/sync"},
 		{"GET", "/api/v1/trips"}, {"PUT", "/api/v1/trips/x"}, {"DELETE", "/api/v1/trips"}, {"DELETE", "/api/v1/data"},
 		{"GET", "/api/v1/search?q=a"}, {"GET", "/api/v1/reverse?lat=1&lon=1"}, {"POST", "/api/v1/route"},
@@ -213,7 +214,7 @@ func TestRegionBounds(t *testing.T) {
 		binary.LittleEndian.PutUint32(head[102+4*i:], uint32(v))
 	}
 	os.WriteFile(filepath.Join(e.dir, "map", "region.pmtiles"), head, 0o644)
-	if got := strings.TrimSpace(e.do("GET", "/api/v1/region", "").Body.String()); got != `{"east":3.5,"north":49.2,"south":48.1,"west":-1.4}` {
+	if got := strings.TrimSpace(e.do("GET", "/api/v1/region", "").Body.String()); !strings.HasPrefix(got, `{"data":"`) || !strings.HasSuffix(got, `","east":3.5,"north":49.2,"south":48.1,"west":-1.4}`) {
 		t.Error(got)
 	}
 }

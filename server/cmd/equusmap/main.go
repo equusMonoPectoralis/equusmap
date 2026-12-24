@@ -200,7 +200,7 @@ func serve(ctx context.Context) error {
 		srv := &http.Server{
 			Addr: env("LISTEN", ":8080"),
 			Handler: api.New(api.Config{
-				Version: version, DataDir: dataDir(), FontsDir: env("FONTS_DIR", "/app/fonts"), PublicURL: publicURL,
+				Version: version, DataDir: dataDir(), RoutingDir: env("ROUTING_DIR", "/routing"), FontsDir: env("FONTS_DIR", "/app/fonts"), PublicURL: publicURL,
 				PhotonURL:      env("PHOTON_URL", "http://photon:2322"),
 				ValhallaURL:    env("VALHALLA_URL", "http://valhalla:8002"),
 				HistoryEnabled: env("HISTORY_ENABLED", "false") == "true",
