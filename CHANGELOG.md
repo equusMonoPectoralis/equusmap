@@ -7,10 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 First public version. It is young: do not rely on it as your only way to find your route.
 
 ### Server
-- One `docker-compose.yml`, one open port, settings in `.env`, made to run behind your own proxy.
+- One image, a short `docker-compose.yml`, one open port, settings in `.env`, made to run behind your own proxy.
 - The map is chosen in the app among 524 regions, from Monaco to whole countries, and prepared by the server.
 - Address search, routes by car, bicycle and on foot, and public transport where open timetables exist.
-- In France, house numbers from the national address base are added to those of OpenStreetMap.
 - Each service can be turned off. One that stops does not stop the others.
 - Pairing by QR code, several people, backup and restore, example for Home Assistant.
 

@@ -108,7 +108,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                 Item(R.drawable.ic_language, Tones.blue, stringResource(R.string.language), languageName(AppLanguage.chosen(context)), { Chevron() }) { speaking = true }
             }
             Group {
-                setup?.let { s -> Item(R.drawable.ic_world, Tones.green, stringResource(R.string.server_map), if (s.ready) s.name else stringResource(R.string.server_preparing), { Chevron() }) { onPage(Page.REGION) } }
+                setup?.let { s -> Item(R.drawable.ic_world, Tones.green, stringResource(R.string.server_map), if (s.ready) mapName(model, s) else stringResource(R.string.server_preparing), { Chevron() }) { onPage(Page.REGION) } }
                 Item(R.drawable.ic_download, Tones.blue, stringResource(R.string.offline_maps), stringResource(R.string.offline_maps_text), { Chevron() }) { onPage(Page.AREAS) }
                 Item(R.drawable.ic_star, Tones.amber, stringResource(R.string.saved_places), stringResource(R.string.saved_places_text), { Chevron() }) { onPage(Page.FAVORITES) }
                 Option(R.string.sync_favorites, R.string.sync_favorites_text, data.syncFavorites, icon = R.drawable.ic_sync, color = Tones.green) { on -> model.update { it.copy(syncFavorites = on) } }

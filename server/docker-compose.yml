@@ -1,165 +1,68 @@
-# equusMap server. Copy example.env to .env, edit it, then run: docker compose up -d
-#
-# The containers talk to each other on the private network of this project, by the
-# name of their service (http://photon:2322...). Only "api" opens a port outside.
+# equusMap server. Copy example.env to .env, edit it, then: docker compose up -d
+# Every setting is in .env. Only "api" opens a port; the others are reached through it.
+
 name: equusmap
 
-x-server: &server
-  image: ${EQUUSMAP_IMAGE:-equusmonopectoralis/equusmap-server}:${EQUUSMAP_VERSION:-latest}
-  security_opt: ["no-new-privileges:true"]
-  cap_drop: [ALL]
-
 services:
+  # Answers the app
   api:
-    <<: *server
+    image: equusmonopectoralis/equusmap-server:${EQUUSMAP_VERSION}
     restart: unless-stopped
-    ports: ["${EQUUSMAP_BIND:-0.0.0.0}:${EQUUSMAP_PORT:-8080}:8080"]
+    env_file: .env
     environment:
-      PUBLIC_URL: ${PUBLIC_URL:-}
-      HISTORY_ENABLED: ${HISTORY_ENABLED:-false}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      # Which services are used, and where they answer
-      SEARCH_ENABLED: ${SEARCH_ENABLED:-true}
-      ROUTING_ENABLED: ${ROUTING_ENABLED:-true}
-      TRANSIT_ENABLED: ${TRANSIT_ENABLED:-true}
-      PHOTON_URL: ${PHOTON_URL:-http://photon:2322}
-      VALHALLA_URL: ${VALHALLA_URL:-http://valhalla:8002}
-      TRANSIT_URL: ${TRANSIT_URL:-http://transit:8080}
-    volumes: ["${DATA_LOCATION:-data}:/data", "${ROUTING_LOCATION:-routing}:/routing:ro"]
-    healthcheck:
-      test: ["CMD", "equusmap", "healthcheck", "http://127.0.0.1:8080/api/v1/health"]
-      interval: 30s
-      timeout: 6s
-      start_period: 10s
+      SERVICE: api
+    ports:
+      - ${EQUUSMAP_BIND}:${EQUUSMAP_PORT}:8080
+    volumes:
+      - ${DATA_LOCATION}:/data
+      - ${ROUTING_LOCATION}:/routing:ro
 
-  # Downloads and builds the map chosen in the app, then waits for another choice.
+  # Downloads and builds the map, the addresses and the timetables
   prepare:
-    <<: *server
-    command: ["prepare", "--watch"]
+    image: equusmonopectoralis/equusmap-server:${EQUUSMAP_VERSION}
     restart: unless-stopped
+    env_file: .env
     environment:
-      REGION: ${REGION:-}
-      REGION_NAME: ${REGION_NAME:-}
-      REGION_PBF_URL: ${REGION_PBF_URL:-}
-      REGION_ADDRESSES_URL: ${REGION_ADDRESSES_URL:-}
-      REGION_OUTLINE_URL: ${REGION_OUTLINE_URL:-}
-      PREPARE_MEMORY: ${PREPARE_MEMORY:-2g}
-      SEARCH_ENABLED: ${SEARCH_ENABLED:-true}
-      TRANSIT_ENABLED: ${TRANSIT_ENABLED:-true}
-      FRENCH_ADDRESSES: ${FRENCH_ADDRESSES:-true}
-      TRANSIT_FEEDS: ${TRANSIT_FEEDS:-}
-      TRANSIT_REFRESH_DAYS: ${TRANSIT_REFRESH_DAYS:-3}
-      SEARCH_LANGUAGES: ${SEARCH_LANGUAGES:-en,fr,de}
-    volumes: ["${DATA_LOCATION:-data}:/data", "${ROUTING_LOCATION:-routing}:/routing", "${PHOTON_LOCATION:-photon}:/photon", "${TRANSIT_LOCATION:-transit}:/transit"]
+      SERVICE: prepare
+    volumes:
+      - ${DATA_LOCATION}:/data
+      - ${ROUTING_LOCATION}:/routing
+      - ${PHOTON_LOCATION}:/photon
+      - ${TRANSIT_LOCATION}:/transit
 
+  # Address search
   photon:
-    <<: *server
-    command: ["photon"]
+    image: equusmonopectoralis/equusmap-server:${EQUUSMAP_VERSION}
     restart: unless-stopped
+    env_file: .env
     environment:
-      SEARCH_ENABLED: ${SEARCH_ENABLED:-true}
-      PHOTON_URL: ${PHOTON_URL:-http://photon:2322}
-      PHOTON_MEMORY: ${PHOTON_MEMORY:-1g}
-    volumes: ["${PHOTON_LOCATION:-photon}:/photon"]
-    healthcheck:
-      test: ["CMD-SHELL", "[ \"$$SEARCH_ENABLED\" = false ] || equusmap healthcheck http://127.0.0.1:2322/status"]
-      interval: 30s
-      timeout: 6s
-      start_period: 6h
+      SERVICE: photon
+    volumes:
+      - ${PHOTON_LOCATION}:/photon
 
+  # Routes
   valhalla:
-    image: ghcr.io/valhalla/valhalla-scripted:${VALHALLA_VERSION:-3.9.3}
+    image: equusmonopectoralis/equusmap-server:${EQUUSMAP_VERSION}
     restart: unless-stopped
-    entrypoint: ["/bin/bash", "-c"]
-    command:
-      - |
-        # Serves the roads, and builds them again when .ready names other data.
-        # The image wants /custom_files; mounted there, it would take ownership of a new volume.
-        [ -L /custom_files ] || { rmdir /custom_files && ln -s /routing /custom_files; }
-        cd /routing; child=
-        trap '[ -z "$$child" ] || kill -- -$$child 2>/dev/null; wait; exit 0' TERM INT
-        # Nothing to do when turned off, or when another engine is used.
-        case "$$ROUTING_ENABLED $$VALHALLA_URL" in
-          "false "*) echo "not used: ROUTING_ENABLED is false"; idle=1 ;;
-          *//valhalla:*) idle= ;;
-          *) echo "not used: VALHALLA_URL names another engine"; idle=1 ;;
-        esac
-        while [ -n "$$idle" ]; do sleep 3600 & wait $$!; done
-        while :; do
-          until [ -s .ready ]; do sleep 3 & wait $$!; done
-          want=$$(cat .ready)
-          [ "$$(cat .built 2>/dev/null)" = "$$want" ] || rm -rf .built valhalla_tiles valhalla_tiles.tar admins.sqlite file_hashes.txt
-          setsid /valhalla/scripts/docker-entrypoint.sh build_tiles & child=$$!
-          while [ "$$(cat .ready)" = "$$want" ]; do
-            kill -0 $$child 2>/dev/null || exit 1
-            if [ ! -f .built ] && curl -fs -o /dev/null http://127.0.0.1:8002/status; then echo "$$want" > .built; fi
-            sleep 5 & wait $$!
-          done
-          kill -- -$$child; wait $$child
-        done
+    env_file: .env
     environment:
-      ROUTING_ENABLED: ${ROUTING_ENABLED:-true}
-      VALHALLA_URL: ${VALHALLA_URL:-http://valhalla:8002}
-      use_tiles_ignore_pbf: "False"
-      # Only needed for routes at a given time, which the app does not ask for.
-      build_time_zones: "False"
-      server_threads: ${ROUTING_THREADS:-2}
-    volumes: ["${ROUTING_LOCATION:-routing}:/routing"]
-    healthcheck:
-      test: ["CMD-SHELL", "[ \"$$ROUTING_ENABLED\" = false ] || curl -fsS -o /dev/null http://127.0.0.1:8002/status"]
-      interval: 30s
-      timeout: 6s
-      start_period: 6h
+      SERVICE: valhalla
+    volumes:
+      - ${ROUTING_LOCATION}:/routing
 
-  # Public transport, where timetables are open. Waits without using memory elsewhere.
+  # Public transport
   transit:
-    image: ghcr.io/motis-project/motis:${MOTIS_VERSION:-2.11.4}
+    image: equusmonopectoralis/equusmap-server:${EQUUSMAP_VERSION}
     restart: unless-stopped
-    user: "1000:1000"
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: [ALL]
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        # Serves the journeys, and builds them again when .ready names other timetables.
-        cd /transit; child=
-        stop() { [ -z "$$child" ] || { kill $$child 2>/dev/null; wait $$child; child=; }; }
-        trap 'stop; exit 0' TERM INT
-        while :; do
-          want=$$(cat .ready 2>/dev/null)
-          if [ -z "$$want" ]; then
-            stop; rm -rf data
-          elif [ "$$want" != "$$(cat data/.built 2>/dev/null)" ]; then
-            rm -rf next
-            if /motis import -c config.yml -d next > import.log 2>&1; then
-              echo "$$want" > next/.built; stop; rm -rf data; mv next data; echo "timetables ready"
-            else
-              echo "import failed, next try in 10 minutes:"; tail -n 5 import.log; sleep 600 & wait $$!
-            fi
-          fi
-          if [ -z "$$child" ] && [ -f data/.built ]; then /motis server data & child=$$!; fi
-          [ -z "$$child" ] || kill -0 $$child 2>/dev/null || exit 1
-          sleep 10 & wait $$!
-        done
-    volumes: ["${TRANSIT_LOCATION:-transit}:/transit", "${ROUTING_LOCATION:-routing}:/routing:ro"]
-    healthcheck: # also fine while there is nothing to serve
-      test: ["CMD-SHELL", "[ ! -f /transit/data/.built ] || wget -qO /dev/null http://127.0.0.1:8080/api/v1/health"]
-      interval: 30s
-      timeout: 6s
-      start_period: 1m
-
-  # Optional HTTPS for people without a reverse proxy: docker compose --profile https up -d
-  caddy:
-    image: caddy:2.11.9-alpine
-    profiles: [https]
-    restart: unless-stopped
-    command: caddy reverse-proxy --from ${CADDY_DOMAIN:-localhost} --to api:8080 ${CADDY_FLAGS:-}
-    ports: ["${CADDY_HTTP_PORT:-80}:80", "${CADDY_HTTPS_PORT:-443}:443"]
-    volumes: ["caddy:/data"]
+    env_file: .env
+    environment:
+      SERVICE: transit
+    volumes:
+      - ${TRANSIT_LOCATION}:/transit
+      - ${ROUTING_LOCATION}:/routing:ro
 
 volumes:
   data:
   routing:
   photon:
   transit:
-  caddy:

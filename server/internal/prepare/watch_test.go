@@ -26,7 +26,7 @@ func TestWatchWaitsForAChoiceThenTellsItsProgress(t *testing.T) {
 	c := Config{DataDir: dir, RoutingDir: dir + "/r", PhotonDir: dir + "/p", Log: slog.New(slog.DiscardHandler)}
 	// A closed port instead of the real source: the preparation fails at once.
 	c.PBF, c.Addresses = "http://127.0.0.1:1/x.pbf", "http://127.0.0.1:1/x.zst"
-	go func() { done <- Watch(ctx, c, "Test") }()
+	go func() { done <- Watch(ctx, c, "test", "Test") }()
 	eventually(t, "failure", func() bool { return ReadStatus(dir).State == StateFailed })
 	if s := ReadStatus(dir); !s.Fixed || s.Name != "Test" || !strings.Contains(s.Error, "refused") {
 		t.Errorf("%+v", s)
@@ -40,7 +40,7 @@ func TestWatchWaitsForAChoiceThenTellsItsProgress(t *testing.T) {
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
 	c = Config{DataDir: dir, RoutingDir: dir + "/r", PhotonDir: dir + "/p", Log: slog.New(slog.DiscardHandler)}
-	go func() { done <- Watch(ctx, c, "") }()
+	go func() { done <- Watch(ctx, c, "", "") }()
 	eventually(t, "question", func() bool { s := ReadStatus(dir); return s.State == StateChoose && !s.Fixed })
 	if err := Choose(dir, "no-such-place"); err != nil {
 		t.Fatal(err)

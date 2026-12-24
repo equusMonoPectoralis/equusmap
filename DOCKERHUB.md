@@ -21,15 +21,15 @@ Type the address and the code in the app, or scan the QR code. The app then asks
 
 ## What runs
 
-This image alone is not enough: the compose file starts five containers on a private network, and opens one port.
+The compose file starts five containers from this one image, on a private network, and opens one port. The variable `SERVICE` tells each one its work.
 
-| Service | Image | Work |
+| `SERVICE` | Work | Program |
 |---|---|---|
-| `api` | this one | The only one the phone talks to |
-| `prepare` | this one | Downloads and builds the data |
-| `photon` | this one | Address search |
-| `valhalla` | `ghcr.io/valhalla/valhalla-scripted` | Routes |
-| `transit` | `ghcr.io/motis-project/motis` | Public transport |
+| `api` | The only one the phone talks to | equusMap |
+| `prepare` | Downloads and builds the data | equusMap, Planetiler |
+| `photon` | Address search | Photon |
+| `valhalla` | Routes | Valhalla |
+| `transit` | Public transport | MOTIS |
 
 ## Main settings, in `.env`
 
@@ -50,4 +50,4 @@ This image alone is not enough: the compose file starts five containers on a pri
 
 ## Licence
 
-GPL-3.0. Source and issues: https://github.com/equusMonoPectoralis/equusmap. Map data © OpenStreetMap contributors, ODbL. French addresses: Base Adresse Nationale, Licence Ouverte 2.0.
+GPL-3.0. Source and issues: https://github.com/equusMonoPectoralis/equusmap. Map data © OpenStreetMap contributors, ODbL. The image holds Valhalla, MOTIS, Photon and Planetiler, unchanged, under their own licences (MIT and Apache-2.0).

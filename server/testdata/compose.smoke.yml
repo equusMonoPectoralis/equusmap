@@ -1,8 +1,13 @@
-# Serves the small address sample, so that tests do not download 1.6 GB.
+# For the installation test: the image to try, and small samples in place of the downloads.
 services:
+  api: {image: "${IMAGE}"}
+  photon: {image: "${IMAGE}"}
+  valhalla: {image: "${IMAGE}"}
+  transit: {image: "${IMAGE}"}
+  prepare:
+    image: ${IMAGE}
+    depends_on: [samples]
   samples:
     image: caddy:2.11.9-alpine
     command: ["caddy", "file-server", "--root", "/srv", "--listen", ":80"]
     volumes: ["${SAMPLES}:/srv:ro"]
-  prepare:
-    depends_on: [samples]

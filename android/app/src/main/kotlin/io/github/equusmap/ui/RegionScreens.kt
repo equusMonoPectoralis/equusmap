@@ -75,11 +75,27 @@ import io.github.equusmap.ui.theme.Space
 import java.util.Locale
 
 private val WORLD = Region(west = -110.0, south = -45.0, east = 140.0, north = 68.0)
-private val CONTINENTS = setOf("Africa", "Asia", "Australia and Oceania", "Central America", "Europe", "North America", "South America")
+private val CONTINENTS = mapOf(
+    "Africa" to R.string.africa, "Asia" to R.string.asia, "Australia and Oceania" to R.string.oceania, "Central America" to R.string.central_america,
+    "Europe" to R.string.europe, "North America" to R.string.north_america, "South America" to R.string.south_america,
+)
 
-/** Countries are named in the language of the phone; the regions inside them keep their name. */
+/** Countries are named in the language of the app; the regions inside them keep their name. */
 private fun MapRegion.title(locale: Locale): String =
     if (parent in CONTINENTS && codes.size == 1) Locale.Builder().setRegion(codes[0]).build().getDisplayCountry(locale).ifEmpty { name } else name
+
+/** The name of the map of the server; as the server writes it until the list is there. */
+@Composable
+fun mapName(model: MainViewModel, setup: Setup): String {
+    LaunchedEffect(Unit) { model.loadRegions() }
+    val regions by model.regions.collectAsStateWithLifecycle()
+    return (regions as? Load.Ready)?.value?.find { it.id == setup.region }?.title(LocalConfiguration.current.locales[0]) ?: setup.name
+}
+
+/** The country of a region, or the continent of a country. */
+@Composable
+private fun MapRegion.place(list: List<MapRegion>, locale: Locale): String =
+    CONTINENTS[parent]?.let { stringResource(it) } ?: list.find { it.name == parent }?.title(locale) ?: parent
 
 /** Which part of the world the server keeps: asked once after the first connection, then from the settings. */
 @Composable
@@ -125,7 +141,7 @@ fun RegionScreen(model: MainViewModel, setup: Setup, dark: Boolean, onBack: (() 
                 list.filter { words in plain(it.title(locale)) || words in plain(it.name) }.sortedBy { !plain(it.title(locale)).startsWith(words) }.take(30)
             }
             LazyColumn(Modifier.heightIn(max = 360.dp).imePadding()) {
-                items(found, key = { it.id }) { r -> Entry(R.drawable.ic_world, r.title(locale), r.parent) { pick(r.id); query = ""; focus.clearFocus() } }
+                items(found, key = { it.id }) { r -> Entry(R.drawable.ic_world, r.title(locale), r.place(list, locale)) { pick(r.id); query = ""; focus.clearFocus() } }
                 if (found.isEmpty()) item { Message(R.drawable.ic_search, stringResource(R.string.no_region)) }
             }
         }
@@ -136,7 +152,7 @@ fun RegionScreen(model: MainViewModel, setup: Setup, dark: Boolean, onBack: (() 
             else -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
         }
         if (region == null) {
-            if (list.isNotEmpty()) Text(stringResource(R.string.choose_map_text), style = MaterialTheme.typography.bodyLarge)
+            if (list.isNotEmpty()) Text(stringResource(if (setup.fixed) R.string.region_fixed else R.string.choose_map_text), style = MaterialTheme.typography.bodyLarge)
         } else {
             Text(region.title(locale), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.region_size, fileSize(region.download), fileSize(region.storage), fileSize(setup.free)), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -177,10 +193,11 @@ fun PreparingScreen(model: MainViewModel, setup: Setup, dark: Boolean, onChange:
     val regions by model.regions.collectAsStateWithLifecycle()
     val position by model.position.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { model.loadRegions(); model.startLocation() }
-    World((regions as? Load.Ready)?.value?.find { it.id == setup.region }, position, dark, {}, null) {
+    val region = (regions as? Load.Ready)?.value?.find { it.id == setup.region }
+    World(region, position, dark, {}, null) {
         if (setup.state == "choose") Message(R.drawable.ic_wait, stringResource(R.string.region_not_owner))
         else {
-            Text(setup.name, style = MaterialTheme.typography.headlineSmall)
+            Text(mapName(model, setup), style = MaterialTheme.typography.headlineSmall)
             SetupProgress(setup)
             if (setup.state == "failed") {
                 Text(setup.error, style = MaterialTheme.typography.bodySmall)

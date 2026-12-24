@@ -12,7 +12,7 @@ cat >> "$dir/.env" <<ENV
 PUBLIC_URL=$url
 EQUUSMAP_BIND=127.0.0.1
 EQUUSMAP_PORT=$port
-EQUUSMAP_IMAGE=$1
+IMAGE=$1:$2
 EQUUSMAP_VERSION=$2
 REGION=custom
 REGION_PBF_URL=http://samples/monaco.osm.pbf
@@ -61,7 +61,7 @@ get() { curl -s -H "Authorization: Bearer $token" "$@"; }
 has "token required" "$(curl -s "$url/map/region.pmtiles")" unauthorized
 has "map" "$(get -r 0-6 "$url/map/region.pmtiles")" PMTiles
 has "region" "$(get "$url/api/v1/region")" '"west":7.'
-has "setup" "$(get "$url/api/v1/setup")" '"state":"ready","region":"Custom","name":"Custom","fixed":true'
+has "setup" "$(get "$url/api/v1/setup")" '"state":"ready","region":"custom","name":"Custom","fixed":true'
 has "region set in .env wins" "$(get -X PUT "$url/api/v1/setup" -d '{"region":"malta"}')" region_fixed
 get --compressed "$url/api/v1/regions" | grep -q '"id":"monaco"' || fail "list of regions"
 has "style" "$(get "$url/map/styles/dark.json")" "pmtiles://$url/map/tiles/"
@@ -97,7 +97,10 @@ compose up -d --force-recreate prepare >/dev/null 2>&1
 sleep 5
 compose logs prepare 2>&1 | grep -q 'step ' && fail "data was rebuilt although nothing changed"
 echo "ok: restart keeps data"
-SEARCH_ENABLED=false ROUTING_ENABLED=false TRANSIT_ENABLED=false compose up -d >/dev/null 2>&1
+compose up -d --wait >/dev/null 2>&1 || fail "a container is not healthy"
+echo "ok: every container is healthy"
+sed -i 's/_ENABLED=true/_ENABLED=false/' "$dir/.env"
+compose up -d --wait >/dev/null 2>&1 || fail "a container turned off is not healthy"
 for _ in $(seq 30); do curl -s "$url/api/v1/health" | grep -q '"status":"ok"' && break; sleep 1; done
 has "services turned off" "$(curl -s "$url/api/v1/health")" '"routing":"off","search":"off","transit":"off"},"status":"ok"'
 has "refusal of a service turned off" "$(get "$url/api/v1/search?q=a")" service_off

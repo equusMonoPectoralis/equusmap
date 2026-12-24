@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -23,7 +22,7 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/equusMonoPectoralis/equusmap/server/internal/api"
-	"github.com/equusMonoPectoralis/equusmap/server/internal/france"
+	"github.com/equusMonoPectoralis/equusmap/server/internal/engine"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/prepare"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/regions"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/store"
@@ -33,18 +32,17 @@ var version = "dev"
 
 const usage = `equusmap - self-hosted maps and navigation
 
-  serve                 run the API (default command of the container)
-  prepare [--update]    build the data of the region; --update looks for newer data
-  prepare --watch       build the map chosen in the app, and stay for the next choice
+Without a command, runs the service named by SERVICE: api, prepare, photon, valhalla or transit.
+
+  prepare [--update]    build the data of the region once; --update looks for newer data
   regions               list the maps that can be prepared
   filter OUTLINE        keep the places of an address dump (stdin to stdout) inside a .poly file
-  photon                run the address search engine
   pair [--user NAME]    show a single-use QR code to connect a phone
   devices               list connected devices
   revoke ID             disconnect a device
   backup                write users, devices, favorites and trips to stdout
   restore               replace them with a backup read from stdin; stop the API first
-  healthcheck URL       exit with an error unless URL answers 200
+  healthcheck           exit with an error when the service named by SERVICE does not work
   version
 `
 
@@ -59,30 +57,72 @@ func env(key, def string) string {
 func enabled(key string) bool { return env(key, "true") != "false" }
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, os.Args[1], os.Args[2:]); err != nil {
+	var err error
+	if len(os.Args) < 2 {
+		err = service(ctx, env("SERVICE", "api"))
+	} else {
+		err = run(ctx, os.Args[1], os.Args[2:])
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 
+// service runs one of the containers. They share an image, and differ by this name.
+func service(ctx context.Context, name string) error {
+	switch name {
+	case "api":
+		return serve(ctx)
+	case "prepare":
+		c, name, err := config()
+		if err != nil {
+			return err
+		}
+		return prepare.Watch(ctx, c, os.Getenv("REGION"), name)
+	}
+	e, used, err := findEngine(name)
+	if err != nil {
+		return err
+	}
+	if !used {
+		logger().Info("not used: turned off in .env, or another engine is named there", "service", name)
+		<-ctx.Done()
+		return nil
+	}
+	return e.Run(ctx, logger())
+}
+
+// findEngine also tells whether this installation uses the engine.
+func findEngine(name string) (e engine.Engine, used bool, err error) {
+	var setting, address string
+	switch name {
+	case "photon":
+		e = engine.Photon(env("PHOTON_DIR", "/photon"), env("PHOTON_JAR", "/app/photon.jar"), env("PHOTON_MEMORY", "1g"))
+		setting, address = "SEARCH_ENABLED", "PHOTON_URL"
+	case "valhalla":
+		e = engine.Valhalla(env("ROUTING_DIR", "/routing"), "/valhalla/scripts/docker-entrypoint.sh", env("ROUTING_THREADS", "2"))
+		setting, address = "ROUTING_ENABLED", "VALHALLA_URL"
+	case "transit":
+		e = engine.Transit(env("TRANSIT_DIR", "/transit"), "/app/motis")
+		setting, address = "TRANSIT_ENABLED", "TRANSIT_URL"
+	default:
+		return e, false, fmt.Errorf("unknown SERVICE %q", name)
+	}
+	here := "//" + name + ":"
+	return e, enabled(setting) && strings.Contains(env(address, here), here), nil
+}
+
 func run(ctx context.Context, cmd string, args []string) error {
 	switch cmd {
-	case "serve":
-		return serve(ctx)
 	case "prepare":
 		return prepareData(ctx, args)
 	case "regions":
 		return regions.List(os.Stdout)
 	case "filter":
 		return filter(args)
-	case "photon":
-		return photon(ctx)
 	case "pair":
 		return pair(args)
 	case "devices":
@@ -99,7 +139,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 	case "restore":
 		return restore(os.Stdin)
 	case "healthcheck":
-		return healthcheck(ctx, args)
+		return healthcheck(ctx, env("SERVICE", "api"))
 	case "version":
 		fmt.Println(version)
 		return nil
@@ -266,34 +306,36 @@ func region() (prepare.Region, string, error) {
 	return prepare.Region{PBF: r.PBF, Addresses: r.Addresses, Outline: r.Outline}, r.Name, nil
 }
 
-func prepareData(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("prepare", flag.ExitOnError)
-	update := fs.Bool("update", false, "look for newer data")
-	watch := fs.Bool("watch", false, "stay, and follow the map chosen in the app")
-	fs.Parse(args)
+// config reads the settings of the preparation, and the name of the map if it is fixed there.
+func config() (prepare.Config, string, error) {
 	r, name, err := region()
 	if err != nil {
-		return err
+		return prepare.Config{}, "", err
 	}
 	days, err := strconv.Atoi(env("TRANSIT_REFRESH_DAYS", "3"))
 	if err != nil || days < 1 || days > 14 {
-		return errors.New("TRANSIT_REFRESH_DAYS must be from 1 to 14: timetables only cover a few weeks")
+		return prepare.Config{}, "", errors.New("TRANSIT_REFRESH_DAYS must be from 1 to 14: timetables only cover a few weeks")
 	}
-	c := prepare.Config{
+	return prepare.Config{
 		Region: r, DataDir: dataDir(), RoutingDir: env("ROUTING_DIR", "/routing"), PhotonDir: env("PHOTON_DIR", "/photon"),
 		TransitDir: env("TRANSIT_DIR", "/transit"), Transit: enabled("TRANSIT_ENABLED"), NoSearch: !enabled("SEARCH_ENABLED"), TransitFeeds: strings.Fields(os.Getenv("TRANSIT_FEEDS")),
 		TransitRefresh: time.Duration(days) * 24 * time.Hour,
 		PlanetilerJar:  env("PLANETILER_JAR", "/app/planetiler.jar"), PhotonJar: env("PHOTON_JAR", "/app/photon.jar"),
 		ToolVersion: env("MAP_TOOL_VERSION", "unknown"), Memory: env("PREPARE_MEMORY", "2g"),
-		Languages: env("SEARCH_LANGUAGES", "en,fr,de"), Update: *update, Log: logger(),
+		Languages: env("SEARCH_LANGUAGES", "en,fr,de"), Log: logger(),
+	}, name, nil
+}
+
+func prepareData(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("prepare", flag.ExitOnError)
+	update := fs.Bool("update", false, "look for newer data")
+	fs.Parse(args)
+	c, _, err := config()
+	if err != nil {
+		return err
 	}
-	if enabled("FRENCH_ADDRESSES") {
-		c.FrenchURL = france.URL
-	}
-	if *watch {
-		return prepare.Watch(ctx, c, name)
-	}
-	if r.PBF == "" {
+	c.Update = *update
+	if c.Region.PBF == "" {
 		chosen, ok := regions.Find(prepare.ReadStatus(c.DataDir).Region)
 		if !ok {
 			return errors.New("no map chosen yet")
@@ -316,68 +358,9 @@ func filter(args []string) error {
 	if err != nil {
 		return err
 	}
-	kept, err := prepare.Filter(os.Stdin, os.Stdout, area, nil)
+	kept, err := prepare.Filter(os.Stdin, os.Stdout, area)
 	fmt.Fprintln(os.Stderr, "places kept:", kept)
 	return err
-}
-
-// photon runs the search engine, and restarts it when a new index takes the place of the old one.
-func photon(ctx context.Context) error {
-	dir := filepath.Join(env("PHOTON_DIR", "/photon"), "photon_data")
-	log := logger()
-	if !enabled("SEARCH_ENABLED") || !strings.Contains(env("PHOTON_URL", "//photon:"), "//photon:") {
-		log.Info("not used: SEARCH_ENABLED is false, or PHOTON_URL names another engine")
-		<-ctx.Done()
-		return nil
-	}
-	for told := false; ctx.Err() == nil; {
-		index, err := os.Stat(dir)
-		if err != nil {
-			if !told {
-				log.Info("waiting for the address index")
-				told = true
-			}
-			sleep(ctx, 3*time.Second)
-			continue
-		}
-		cmd := exec.Command("java", "-Xmx"+env("PHOTON_MEMORY", "1g"), "-jar", env("PHOTON_JAR", "/app/photon.jar"),
-			"serve", "-data-dir", dir, "-listen-ip", "0.0.0.0", "-max-results", "20")
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-		if err := cmd.Start(); err != nil {
-			return err
-		}
-		ended := make(chan error, 1)
-		go func() { ended <- cmd.Wait() }()
-		for same := true; same; {
-			select {
-			case err := <-ended:
-				return fmt.Errorf("the search engine stopped: %w", err)
-			case <-ctx.Done():
-				same = false
-			case <-time.After(3 * time.Second):
-				now, err := os.Stat(dir)
-				same = err != nil || os.SameFile(index, now) // absent for a moment while it is replaced
-			}
-		}
-		cmd.Process.Signal(syscall.SIGTERM)
-		select {
-		case <-ended:
-		case <-time.After(8 * time.Second):
-			cmd.Process.Kill()
-			<-ended
-		}
-		if ctx.Err() == nil {
-			log.Info("new address index")
-		}
-	}
-	return nil
-}
-
-func sleep(ctx context.Context, d time.Duration) {
-	select {
-	case <-ctx.Done():
-	case <-time.After(d):
-	}
 }
 
 func pair(args []string) error {
@@ -419,23 +402,16 @@ func devices() error {
 	})
 }
 
-func healthcheck(ctx context.Context, args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: equusmap healthcheck URL")
+func healthcheck(ctx context.Context, name string) error {
+	switch name {
+	case "api":
+		return engine.Answers(ctx, "http://127.0.0.1:8080/api/v1/health")
+	case "prepare":
+		return nil // its failures are told by the API, and it tries again by itself
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", args[0], nil)
-	if err != nil {
+	e, used, err := findEngine(name)
+	if err != nil || !used {
 		return err
 	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	res.Body.Close()
-	if res.StatusCode != 200 {
-		return errors.New(res.Status)
-	}
-	return nil
+	return e.Healthy(ctx)
 }

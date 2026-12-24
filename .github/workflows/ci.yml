@@ -27,7 +27,7 @@ jobs:
       - run: go test -race ./...
       - name: Styles match their generator
         run: python3 styles/build.py && git diff --exit-code internal/api/styles
-      - run: docker compose --env-file example.env config --quiet
+      - run: cp example.env .env && docker compose config --quiet && rm .env
       - run: docker build -t equusmap-server:ci .
       - name: Install from scratch on Monaco
         run: testdata/smoke.sh equusmap-server ci
@@ -45,7 +45,8 @@ jobs:
           run --entrypoint java equusmap-server:arm64 -jar /app/planetiler.jar --version
           run --entrypoint java equusmap-server:arm64 -jar /app/photon.jar --help > photon.txt 2>&1 || true
           grep -i usage photon.txt
-          docker manifest inspect ghcr.io/valhalla/valhalla-scripted:3.9.3 | grep -q '"arm64"'
+          run --entrypoint valhalla_service equusmap-server:arm64 --version
+          run --entrypoint /app/motis equusmap-server:arm64 --version
   android:
     runs-on: ubuntu-latest
     defaults: {run: {working-directory: android}}

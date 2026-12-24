@@ -76,8 +76,8 @@ const (
 )
 
 // Watch prepares the map of the configuration or, without one, the map chosen
-// in the app, then waits for another choice.
-func Watch(ctx context.Context, c Config, name string) error {
+// in the app, then waits for another choice. region is its id in the catalogue.
+func Watch(ctx context.Context, c Config, region, name string) error {
 	if err := os.MkdirAll(c.DataDir, 0o755); err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func Watch(ctx context.Context, c Config, name string) error {
 	retryAfter := firstRetry
 	for ctx.Err() == nil {
 		current := choice()
-		run, status := c, Status{Region: name, Name: name, Fixed: fixed}
+		run, status := c, Status{Region: region, Name: name, Fixed: fixed}
 		if !fixed {
 			r, ok := regions.Find(current.Region)
 			if !ok {

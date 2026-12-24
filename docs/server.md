@@ -7,7 +7,7 @@
 | Monaco | 0.9 GB of data | 2 GB allowed by default | about 0.45 GB | under 1 min + download |
 | Île-de-France | 2.7 GB of data, 1.1 GB of timetables, more while preparing | 4.5 GB for `prepare`, 1.6 GB for `valhalla`, 3.2 GB for `transit` | about 0.65 GB, 2 GB with public transport | about 5 min + download |
 
-Add 1.3 GB for the images. Measured on a Ryzen 9 5900X with, for Île-de-France, `PREPARE_MEMORY=4g` and `ROUTING_THREADS=8`. A small server takes longer. The address download (1.6 GB, about 17 minutes from its public source) is not counted. France as a whole has not been measured.
+Add 1.1 GB for the image. Measured on a Ryzen 9 5900X with, for Île-de-France, `PREPARE_MEMORY=4g` and `ROUTING_THREADS=8`. A small server takes longer. The address download (1.6 GB, about 17 minutes from its public source) is not counted. France as a whole has not been measured.
 
 The image is built for x86-64 and ARM64; ARM64 has not been tested yet.
 
@@ -54,7 +54,6 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 | `REGION` | Empty: the map is chosen in the app. Otherwise a name from the list, such as `ile-de-france`, or `custom`. The app can then no longer change it |
 | `REGION_NAME`, `REGION_PBF_URL`, `REGION_ADDRESSES_URL`, `REGION_OUTLINE_URL` | For `custom`: name shown in the app, OpenStreetMap extract (.osm.pbf), [Photon dump](https://download1.graphhopper.com/public/) of the country (.jsonl.zst), Geofabrik outline (.poly) |
 | `SEARCH_LANGUAGES` | Languages of place names |
-| `FRENCH_ADDRESSES` | For a map of France: adds the house numbers of the national address base (Base Adresse Nationale), most of which OpenStreetMap lacks. On by default |
 | `PREPARE_MEMORY`, `PHOTON_MEMORY`, `ROUTING_THREADS` | Memory and processors |
 | `SEARCH_ENABLED`, `ROUTING_ENABLED`, `TRANSIT_ENABLED` | `false` turns a service off. See [Services](#services) |
 | `TRANSIT_FEEDS` | Addresses of more timetables (GTFS, .zip), separated by spaces |
@@ -64,8 +63,6 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 | `EQUUSMAP_VERSION` | Pin a version to choose when you update |
 | `PHOTON_URL`, `VALHALLA_URL`, `TRANSIT_URL` | Advanced. Where `api` finds the other containers. Change one to use an engine you already run |
 | `DATA_LOCATION`, `ROUTING_LOCATION`, `PHOTON_LOCATION`, `TRANSIT_LOCATION` | Advanced. Docker volumes, or folders such as `./data`. Create the folders first: `mkdir data && sudo chown 1000:1000 data`. Choose before the first start: changing later starts again from nothing |
-| `VALHALLA_VERSION`, `MOTIS_VERSION` | Advanced. Versions of the engines |
-| `CADDY_DOMAIN`, `CADDY_FLAGS`, `CADDY_HTTP_PORT`, `CADDY_HTTPS_PORT` | Only for the optional HTTPS proxy |
 
 ## Services
 
@@ -73,9 +70,11 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 |---|---|---|---|
 | `api` | The only one the phone talks to; map, places, phones | always on | The app uses its offline areas |
 | `prepare` | Downloads and builds the data | always on | Nothing changes, the data gets older |
-| `photon` | Address search | `SEARCH_ENABLED`, `PHOTON_URL` | No search, except in offline areas |
-| `valhalla` | Routes | `ROUTING_ENABLED`, `VALHALLA_URL` | No new route, except in offline areas |
-| `transit` | Public transport | `TRANSIT_ENABLED`, `TRANSIT_URL` | Public transport is no longer offered |
+| `photon` | Address search, by Photon | `SEARCH_ENABLED`, `PHOTON_URL` | No search, except in offline areas |
+| `valhalla` | Routes, by Valhalla | `ROUTING_ENABLED`, `VALHALLA_URL` | No new route, except in offline areas |
+| `transit` | Public transport, by MOTIS | `TRANSIT_ENABLED`, `TRANSIT_URL` | Public transport is no longer offered |
+
+They all use one image, which holds the official programs unchanged; `SERVICE` in `docker-compose.yml` tells each container its work.
 
 All are on by default, and one that fails never stops the others. Docker starts it again by itself.
 
@@ -155,13 +154,35 @@ Add your usual `entryPoints` and `tls` lines.
 
 ### No proxy yet
 
-Caddy is included and gets the certificate itself. Ports 80 and 443 must reach this machine. In `.env`: `CADDY_DOMAIN=maps.example.com`, then:
+Caddy gets the certificate by itself. Ports 80 and 443 must reach this machine. Put these two files next to `docker-compose.yml`:
 
-```sh
-docker compose --profile https up -d
+`Caddyfile`
+
+```
+maps.example.com {
+    reverse_proxy api:8080
+}
 ```
 
-For a name that exists only at home, also set `CADDY_FLAGS=--internal-certs`, then install this certificate on the phone (Settings, "CA certificate"):
+`docker-compose.override.yml`, which Docker Compose reads by itself:
+
+```yaml
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  caddy:
+```
+
+Then `docker compose up -d`. For a name that exists only at home, add a line `tls internal` in the block of the `Caddyfile`, then install this certificate on the phone (Settings, "CA certificate"):
 
 ```sh
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt equusmap-ca.crt
@@ -264,7 +285,7 @@ Remove this access at any time with `equusmap devices` and `equusmap revoke`.
 | `prepare` stops without a message | Not enough memory: raise `PREPARE_MEMORY`, or free some |
 | The app says a service has stopped | `docker compose ps` shows which one is not healthy, `docker compose logs NAME` tells why |
 | No public transport in the app | `docker compose logs prepare transit`. Maybe no open timetable, or not enough memory |
-| Address unknown | OpenStreetMap may not have it: [add it](https://www.openstreetmap.org). In the app, **Choose on the map** puts the point by hand |
+| Address or house number unknown | The addresses are those of OpenStreetMap, unchanged. If one is missing: [add it](https://www.openstreetmap.org). In the app, **Choose on the map** puts the point by hand |
 | "preparation failed" with "connection refused" | The site of the maps was away for a moment. The server tries again by itself, first after 30 seconds, then less and less often |
 
 Logs hold the route name, status and duration. Never a search, position or token.

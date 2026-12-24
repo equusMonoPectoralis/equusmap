@@ -22,7 +22,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/equusMonoPectoralis/equusmap/server/internal/france"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/offline"
 	"github.com/klauspost/compress/zstd"
 )
@@ -36,7 +35,6 @@ type Config struct {
 	TransitDir                     string // none without public transport
 	Transit                        bool
 	NoSearch                       bool     // no address index
-	FrenchURL                      string   // address files of the French departments; empty: not used
 	TransitFeeds                   []string // more timetables than the known ones
 	TransitRefresh                 time.Duration
 	PlanetilerJar, PhotonJar       string
@@ -118,11 +116,7 @@ func Run(ctx context.Context, c Config) error {
 		}
 	}
 
-	base := c.Addresses + " " + c.Outline + " " + c.Languages + " "
-	prefix := base
-	if c.FrenchURL != "" {
-		prefix += "with-french-addresses "
-	}
+	prefix := c.Addresses + " " + c.Outline + " " + c.Languages + " "
 	if c.NoSearch {
 		c.Log.Info("no address index: SEARCH_ENABLED is false")
 	} else if c.Update || !strings.HasPrefix(st.Addresses, prefix) || !exists(index) || !exists(places) {
@@ -133,13 +127,10 @@ func Run(ctx context.Context, c Config) error {
 			return err
 		}
 		if key := prefix + sum; st.Addresses != key || !exists(index) || !exists(places) {
-			complete, err := buildAddresses(ctx, c, sum, index, places)
-			if err != nil {
+			if err := buildAddresses(ctx, c, sum, index, places); err != nil {
 				return fmt.Errorf("build addresses: %w", err)
 			}
-			if st.Addresses = key; !complete {
-				st.Addresses = base + sum // the search works; the next run tries again
-			}
+			st.Addresses = key
 			if err := save(); err != nil {
 				return err
 			}
@@ -319,21 +310,21 @@ func buildMap(ctx context.Context, c Config, pbf, dest string) error {
 	return os.Rename(tmp, dest)
 }
 
-func buildAddresses(ctx context.Context, c Config, sum, index, places string) (complete bool, err error) {
+func buildAddresses(ctx context.Context, c Config, sum, index, places string) error {
 	dump := filepath.Join(c.DataDir, "cache", "addresses.jsonl.zst")
 	if err := download(ctx, c, 3, c.Addresses, dump, sum); err != nil {
-		return false, err
+		return err
 	}
 	var area Outline
 	if c.Outline != "" {
 		var err error
 		if area, err = remoteOutline(ctx, c.Outline); err != nil {
-			return false, err
+			return err
 		}
 	}
 	f, err := os.Open(dump)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer f.Close()
 	size := int64(0)
@@ -342,27 +333,21 @@ func buildAddresses(ctx context.Context, c Config, sum, index, places string) (c
 	}
 	z, err := zstd.NewReader(&reading{f, func(done int64) { c.Report(4, done, size) }, 0})
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer z.Close()
 
-	french, complete := downloadFrench(ctx, c, area)
-	var known france.Known
-	if len(french) > 0 {
-		known = france.Known{}
-	}
-
 	building := index + ".building"
 	if err := os.RemoveAll(building); err != nil {
-		return false, err
+		return err
 	}
 	cmd := java(ctx, c, "-jar", c.PhotonJar, "import", "-import-file", "-", "-data-dir", building, "-languages", c.Languages)
 	in, err := cmd.StdinPipe()
 	if err != nil {
-		return false, err
+		return err
 	}
 	if err := cmd.Start(); err != nil {
-		return false, err
+		return err
 	}
 	// The same lines feed the search engine and the list for offline phones.
 	pr, pw := io.Pipe()
@@ -372,64 +357,23 @@ func buildAddresses(ctx context.Context, c Config, sum, index, places string) (c
 		pr.CloseWithError(err)
 		listed <- err
 	}()
-	both := io.MultiWriter(in, pw)
-	kept, filterErr := Filter(z, both, area, known)
-	if filterErr == nil {
-		var added int
-		if added, filterErr = addFrench(french, both, area, known); added > 0 {
-			c.Log.Info("French addresses added", "places", added)
-		}
-	}
+	kept, filterErr := Filter(z, io.MultiWriter(in, pw), area)
 	in.Close()
 	pw.CloseWithError(filterErr)
 	if err := errors.Join(filterErr, <-listed, cmd.Wait()); err != nil {
-		return false, err
+		return err
 	}
 	if kept == 0 {
-		return false, errors.New("no address found inside the region outline")
+		return errors.New("no address found inside the region outline")
 	}
 	c.Log.Info("addresses imported", "places", kept)
 	if err := os.RemoveAll(index); err != nil {
-		return false, err
+		return err
 	}
 	if err := os.Rename(building, index); err != nil {
-		return false, err
+		return err
 	}
-	return complete, os.Remove(dump)
-}
-
-// downloadFrench gets the address files of the French departments of the area.
-// Without them the search still works, so a failure is only told.
-func downloadFrench(ctx context.Context, c Config, area Outline) (files []string, complete bool) {
-	if c.FrenchURL == "" || area == nil {
-		return nil, true
-	}
-	for _, code := range france.Departments(area.Contains) {
-		dest := filepath.Join(c.DataDir, "cache", "addresses-"+code+".csv.gz")
-		if err := download(ctx, c, 3, fmt.Sprintf(c.FrenchURL, code), dest, ""); err != nil {
-			c.Log.Warn("French addresses missing", "department", code, "error", err)
-			return files, false
-		}
-		files = append(files, dest)
-	}
-	return files, true
-}
-
-func addFrench(files []string, w io.Writer, area Outline, known france.Known) (total int, err error) {
-	var id uint64
-	for _, name := range files {
-		f, err := os.Open(name)
-		if err != nil {
-			return total, err
-		}
-		n, err := france.Convert(f, w, area.Contains, known, &id)
-		f.Close()
-		if total += n; err != nil {
-			return total, fmt.Errorf("%s: %w", filepath.Base(name), err)
-		}
-		os.Remove(name)
-	}
-	return total, nil
+	return os.Remove(dump)
 }
 
 // reading tells how much of a file was read.
@@ -508,13 +452,11 @@ func (o Outline) Contains(x, y float64) bool {
 var (
 	placeMark    = []byte(`"type":"Place"`)
 	centroidMark = []byte(`"centroid":[`)
-	numberMark   = []byte(`"housenumber":`)
 )
 
 // Filter copies header lines and the places inside the outline. A country dump
 // holds tens of gigabytes of JSON, so the position is read without decoding.
-// The addresses that have a number are noted in known, if there is one.
-func Filter(r io.Reader, w io.Writer, area Outline, known france.Known) (kept int, err error) {
+func Filter(r io.Reader, w io.Writer, area Outline) (kept int, err error) {
 	in, out := bufio.NewReaderSize(r, 1<<20), bufio.NewWriterSize(w, 1<<20)
 	for {
 		line, readErr := readLine(in)
@@ -533,9 +475,6 @@ func Filter(r io.Reader, w io.Writer, area Outline, known france.Known) (kept in
 					return kept, err
 				}
 				if place {
-					if known != nil && bytes.Contains(line, numberMark) {
-						known.Note(line)
-					}
 					kept++
 				}
 			}
