@@ -1,4 +1,4 @@
-<!-- Material Symbols, Google, Apache-2.0 -->
+<!-- Material Symbols, Google, Apache-2.0, thickened -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
-    <path android:fillColor="#FF000000" android:pathData="M440,273L404,309Q393,320 376.5,320Q360,320 348,308Q337,297 337,280Q337,263 348,252L452,148Q464,136 480,136Q496,136 508,148L612,252Q623,263 623.5,279.5Q624,296 612,308Q601,319 584,319Q567,319 556,308L520,273L520,800Q520,817 508.5,828.5Q497,840 480,840Q463,840 451.5,828.5Q440,817 440,800L440,273Z" />
+    <path android:fillColor="#FF000000" android:strokeColor="#FF000000" android:strokeWidth="26" android:strokeLineJoin="round" android:pathData="M417,326L397,346Q379,364 353.5,364Q328,364 309,345Q291,327 291,301Q291,275 309,257L435,131Q454,112 480,112Q506,112 525,131L651,257Q669,275 669.5,300.5Q670,326 651,345Q633,363 607,363.5Q581,364 563,346L543,326L543,811Q543,837 524.5,855.5Q506,874 480,874Q454,874 435.5,855.5Q417,837 417,811L417,326Z" />
 </vector>

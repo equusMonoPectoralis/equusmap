@@ -2,12 +2,15 @@ package io.github.equusmap.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,9 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.equusmap.R
 import io.github.equusmap.ui.theme.Space
@@ -55,9 +61,52 @@ private fun look(state: String?) = when (state) {
     else -> Look(Tones.grey, R.drawable.ic_lock, R.string.state_off, R.string.state_off_text)
 }
 
+/** What one line says of all of them. What is off by choice is not a problem. */
+enum class Overall { OK, PREPARING, PARTLY_DOWN, DOWN }
+
+fun overall(services: Map<String, String>): Overall {
+    val wanted = SERVICES.mapNotNull { services[it.id] }.filter { it != "off" && it != "none" }
+    val down = wanted.count { it == "down" }
+    return when {
+        wanted.isNotEmpty() && down == wanted.size -> Overall.DOWN
+        down > 0 -> Overall.PARTLY_DOWN
+        "preparing" in wanted -> Overall.PREPARING
+        else -> Overall.OK
+    }
+}
+
+/** One line; the parts appear when it is opened. */
+@Composable
+fun ServicesFold(services: Map<String, String>) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 270f else 90f, label = "fold")
+    val down = SERVICES.filter { services[it.id] == "down" }.map { stringResource(it.label) }
+    val text = when (overall(services)) {
+        Overall.OK -> stringResource(R.string.services_ok)
+        Overall.PREPARING -> stringResource(R.string.server_preparing)
+        else -> stringResource(R.string.services_down, down.joinToString())
+    }
+    val state = stringResource(if (open) R.string.opened else R.string.folded)
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)) {
+        Column(Modifier.animateContentSize()) {
+            Row(
+                Modifier.fillMaxWidth().clickable { open = !open }.semantics { stateDescription = state }.heightIn(min = 52.dp).padding(horizontal = Space.l, vertical = Space.s),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.services), style = MaterialTheme.typography.titleSmall)
+                    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                AppIcon(R.drawable.ic_chevron, Modifier.size(20.dp).rotate(turn))
+            }
+            if (open) Box(Modifier.padding(horizontal = Space.s).padding(bottom = Space.s)) { ServiceRow(services) }
+        }
+    }
+}
+
 /** The parts of the server, each with its state; a tap explains it. */
 @Composable
-fun ServiceRow(services: Map<String, String>) {
+private fun ServiceRow(services: Map<String, String>) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
         for (s in SERVICES) {

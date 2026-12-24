@@ -97,7 +97,8 @@ class CarMap(private val car: CarContext, private val model: CarModel) : Surface
         val data by model.store.data.collectAsState()
         val here = (guidance?.location ?: position)?.let { Point(it.latitude, it.longitude) }
         val area = if (offline) here?.let(model.backend.areas::covering) else null
-        val style = remember(dark, offline, area) { model.backend.mapStyle(dark, offline, here) }
+        val mapVersion by model.backend.mapVersion.collectAsState()
+        val style = remember(dark, offline, area, mapVersion) { model.backend.mapStyle(dark, offline, here) }
         val g = guidance
         val lines = remember(g?.line, view.routes) { g?.let { listOf(it.line) } ?: view.routes.map { r -> r.geometry.map { Point(it.lat, it.lng) } } }
         val pin = g?.destination ?: view.pin

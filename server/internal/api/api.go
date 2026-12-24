@@ -53,29 +53,30 @@ func New(cfg Config, db *store.Store, log *slog.Logger) http.Handler {
 	m.HandleFunc("GET /api/v1/health", s.health)
 	m.HandleFunc("POST /api/v1/pair", s.pair)
 	for pattern, h := range map[string]handler{
-		"GET /api/v1/devices":             s.devices,
-		"DELETE /api/v1/devices/{id}":     s.revoke,
-		"POST /api/v1/favorites/sync":     s.syncFavorites,
-		"GET /api/v1/trips":               s.history(s.trips),
-		"PUT /api/v1/trips/{id}":          s.history(s.addTrip),
-		"DELETE /api/v1/trips":            s.deleteTrips,
-		"DELETE /api/v1/data":             s.deleteData,
-		"GET /api/v1/search":              s.search,
-		"GET /api/v1/reverse":             s.reverse,
-		"POST /api/v1/route":              s.route,
-		"POST /api/v1/transit":            s.transit,
-		"GET /api/v1/region":              s.region,
-		"GET /api/v1/setup":               s.setupState,
-		"PUT /api/v1/setup":               s.choose,
-		"GET /api/v1/regions":             s.regions,
-		"GET /api/v1/offline":             s.areaSize,
-		"POST /api/v1/offline":            s.cutArea,
-		"GET /api/v1/offline/{id}":        s.areaState,
-		"DELETE /api/v1/offline/{id}":     s.dropArea,
-		"GET /api/v1/offline/{id}/{file}": s.areaFile,
-		"GET /map/region.pmtiles":         s.tiles,
-		"GET /map/styles/{name}":          s.style,
-		"GET /map/fonts/{font}/{range}":   s.font,
+		"GET /api/v1/devices":                     s.devices,
+		"DELETE /api/v1/devices/{id}":             s.revoke,
+		"POST /api/v1/favorites/sync":             s.syncFavorites,
+		"GET /api/v1/trips":                       s.history(s.trips),
+		"PUT /api/v1/trips/{id}":                  s.history(s.addTrip),
+		"DELETE /api/v1/trips":                    s.deleteTrips,
+		"DELETE /api/v1/data":                     s.deleteData,
+		"GET /api/v1/search":                      s.search,
+		"GET /api/v1/reverse":                     s.reverse,
+		"POST /api/v1/route":                      s.route,
+		"POST /api/v1/transit":                    s.transit,
+		"GET /api/v1/region":                      s.region,
+		"GET /api/v1/setup":                       s.setupState,
+		"PUT /api/v1/setup":                       s.choose,
+		"GET /api/v1/regions":                     s.regions,
+		"GET /api/v1/offline":                     s.areaSize,
+		"POST /api/v1/offline":                    s.cutArea,
+		"GET /api/v1/offline/{id}":                s.areaState,
+		"DELETE /api/v1/offline/{id}":             s.dropArea,
+		"GET /api/v1/offline/{id}/{file}":         s.areaFile,
+		"GET /map/region.pmtiles":                 s.tiles,
+		"GET /map/tiles/{version}/region.pmtiles": s.tiles,
+		"GET /map/styles/{name}":                  s.style,
+		"GET /map/fonts/{font}/{range}":           s.font,
 	} {
 		m.HandleFunc(pattern, s.auth(h))
 	}
@@ -402,6 +403,20 @@ func (s *server) forward(w http.ResponseWriter, r *http.Request, name, method, t
 
 func (s *server) tilesPath() string { return filepath.Join(s.cfg.DataDir, "map", "region.pmtiles") }
 
+// mapVersion changes with the map file. It is part of the address of the tiles:
+// a phone that mixed the index of a map with the tiles of the next one would show holes.
+func (s *server) mapVersion() string {
+	st, err := os.Stat(s.tilesPath())
+	if err != nil {
+		return ""
+	}
+	return versionOf(st)
+}
+
+func versionOf(st os.FileInfo) string {
+	return strconv.FormatInt(st.ModTime().UnixNano(), 36) + "-" + strconv.FormatInt(st.Size(), 36)
+}
+
 func (s *server) tiles(w http.ResponseWriter, r *http.Request, _ store.Device) {
 	f, err := os.Open(s.tilesPath())
 	if err != nil {
@@ -414,9 +429,18 @@ func (s *server) tiles(w http.ResponseWriter, r *http.Request, _ store.Device) {
 		s.internal(w, err)
 		return
 	}
+	version := versionOf(st)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if asked := r.PathValue("version"); asked != "" {
+		if asked != version {
+			w.Header().Set("Cache-Control", "no-store")
+			fail(w, 404, "map_replaced", "The server has a newer map")
+			return
+		}
+		w.Header().Set("Cache-Control", "private, max-age=604800")
+	}
 	w.Header().Set("Content-Type", "application/vnd.pmtiles")
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	w.Header().Set("ETag", `"`+strconv.FormatInt(st.ModTime().UnixNano(), 36)+"-"+strconv.FormatInt(st.Size(), 36)+`"`)
+	w.Header().Set("ETag", `"`+version+`"`)
 	http.ServeContent(w, r, "", st.ModTime(), f)
 }
 
@@ -462,6 +486,7 @@ func (s *server) style(w http.ResponseWriter, r *http.Request, _ store.Device) {
 	base, _ := json.Marshal(s.base(r))
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, no-cache")
+	b = bytes.ReplaceAll(b, []byte("{base}/map/region.pmtiles"), []byte("{base}/map/tiles/"+s.mapVersion()+"/region.pmtiles"))
 	w.Write(bytes.ReplaceAll(b, []byte("{base}"), base[1:len(base)-1]))
 }
 

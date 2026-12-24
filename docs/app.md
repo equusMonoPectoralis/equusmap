@@ -10,12 +10,12 @@ If the server has no map yet, the app shows the world. Choose a region by touchi
 
 ## Use
 
-- **Search** at the top. Long press the map for any other point.
+- **Search** at the top. If a house number is missing, or if the app may not know your position, **Choose on the map** puts the point by hand; the name you typed is kept. Long press the map for any other point.
 - **Directions** shows the fastest route and its alternatives. Tap one on the map or in the list. Car, public transport, bicycle and on foot are compared, each with its time; the app remembers your last choice.
 - **Public transport** appears when your server has the timetables of your region. Each journey shows its lines in their colours, the walks, the changes and the stops. Tap the time to choose a day and turn the wheels, to leave or to arrive, up to 6 days ahead. These are planned times: delays and strikes are not known, and there is no guidance during the journey.
 - **Start** guides you, also with the screen off. The voice is the one installed on the phone; if there is no offline voice, the app says so and guides on screen.
 - **Language**, in the settings: English, French, Kabyle, or the one of the phone. Kabyle is a first version: long explanations are still in French, and so are the voice and the instructions. Corrections are welcome in `android/app/src/main/res/values-kab/strings.xml`.
-- **Services**: the settings show which parts of the server work. If one stops, the map says so and the rest goes on. If your server does not have it, the app says so and links to the guide.
+- **Services**: a green tick on the server means that everything works, an orange triangle that a part has stopped, red that nothing answers. Open the line to see each part. If one stops, the map says so and the rest goes on. If your server does not have it, the app says so and links to the guide.
 - **Links** `geo:` from other apps open here.
 
 A new route is computed only when you stay more than 40 m from the route for 8 seconds, and at most every 15 seconds. Coming back cancels it. If the server does not answer, the old route stays and the app tries again.

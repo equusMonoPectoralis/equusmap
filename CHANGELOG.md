@@ -10,12 +10,14 @@ First public version. It is young: do not rely on it as your only way to find yo
 - One `docker-compose.yml`, one open port, settings in `.env`, made to run behind your own proxy.
 - The map is chosen in the app among 524 regions, from Monaco to whole countries, and prepared by the server.
 - Address search, routes by car, bicycle and on foot, and public transport where open timetables exist.
+- In France, house numbers from the national address base are added to those of OpenStreetMap.
 - Each service can be turned off. One that stops does not stop the others.
 - Pairing by QR code, several people, backup and restore, example for Home Assistant.
 
 ### Android app
 - Map in light and dark, search, saved places, routes with alternatives, guidance with the voice of the phone, new route when you leave the planned one.
 - Journeys by public transport with lines, changes and stops, now or at a chosen time. Planned times, without delays.
+- A point can be chosen on the map when an address is missing.
 - Offline areas: map, search, routes and guidance without the server.
 - Android Auto, not tried in a real car yet.
 - English and French, and a first version in Kabyle.

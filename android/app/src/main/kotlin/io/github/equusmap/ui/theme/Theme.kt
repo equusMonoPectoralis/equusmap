@@ -35,7 +35,7 @@ private val Dark = darkColorScheme(
 )
 
 /** Never dynamic: the next manoeuvre looks the same on every phone, day and night. */
-object GuidanceColors { val background = Color(0xFF0F5C45); val text = Color.White }
+object GuidanceColors { val background = Color(0xFF0F5C45); val top = Color(0xFF17795C); val text = Color.White }
 
 /** "All is well", which Material has no colour for. Always with a tick, never alone. */
 @Composable

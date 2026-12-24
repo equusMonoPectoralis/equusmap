@@ -71,7 +71,8 @@ func Choose(dir, region string) error {
 
 const (
 	poll       = 2 * time.Second
-	retryAfter = 10 * time.Minute
+	firstRetry = 30 * time.Second // often a source that was away for a moment
+	lastRetry  = 10 * time.Minute
 )
 
 // Watch prepares the map of the configuration or, without one, the map chosen
@@ -100,6 +101,7 @@ func Watch(ctx context.Context, c Config, name string) error {
 	// What is already ready: looking for newer timetables is then done without a word.
 	var ready Choice
 	refreshed := false
+	retryAfter := firstRetry
 	for ctx.Err() == nil {
 		current := choice()
 		run, status := c, Status{Region: name, Name: name, Fixed: fixed}
@@ -150,6 +152,9 @@ func Watch(ctx context.Context, c Config, name string) error {
 		if err != nil {
 			c.Log.Error("preparation failed", "error", err, "retry_in", retryAfter)
 			status.State, status.Error, limit = StateFailed, err.Error(), retryAfter
+			retryAfter = min(2*retryAfter, lastRetry)
+		} else {
+			retryAfter = firstRetry
 		}
 		if err := writeJSON(statusPath(c.DataDir), status); err != nil {
 			return err

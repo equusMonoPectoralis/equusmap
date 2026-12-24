@@ -46,6 +46,9 @@ import uniffi.ferrostar.WaypointAdvanceMode
 import uniffi.ferrostar.stepAdvanceDistanceEntryAndSnappedExit
 import uniffi.ferrostar.stepAdvanceDistanceToEndOfStep
 
+/** Under this distance, the manoeuvre after the next one is announced too. */
+private const val SOON_METERS = 400.0
+
 data class Guidance(
     val destination: Place,
     val mode: TravelMode,
@@ -53,6 +56,8 @@ data class Guidance(
     val status: RouteStatus = RouteStatus.ON_ROUTE,
     val computing: Boolean = false,
     val instruction: VisualInstruction? = null,
+    /** What follows shortly after [instruction]. */
+    val next: VisualInstruction? = null,
     val metersToManeuver: Double = 0.0,
     val metersLeft: Double,
     val secondsLeft: Double,
@@ -140,6 +145,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
                 if (guidance.value?.arrived != true) guidance.update {
                     it?.copy(
                         instruction = trip.visualInstruction ?: it.instruction,
+                        next = trip.remainingSteps.getOrNull(1)?.takeIf { s -> s.distance < SOON_METERS }?.visualInstructions?.firstOrNull(),
                         metersToManeuver = trip.progress.distanceToNextManeuver,
                         metersLeft = trip.progress.distanceRemaining,
                         secondsLeft = trip.progress.durationRemaining,

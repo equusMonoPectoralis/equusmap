@@ -92,9 +92,10 @@ fun SearchScreen(model: MainViewModel, state: UiState, data: AppData, hasPositio
             when (val results = state.results) {
                 is Load.Failed -> ProblemMessage(results.problem) { model.type(state.query) }
                 is Load.Ready ->
-                    if (results.value.isEmpty()) Message(R.drawable.ic_search, stringResource(R.string.search_empty, state.query))
+                    if (results.value.isEmpty()) Message(R.drawable.ic_search, stringResource(R.string.search_empty, state.query), action = stringResource(R.string.pick_on_map), onAction = model::pickOnMap)
                     else LazyColumn {
                         items(results.value) { Entry(R.drawable.ic_place, it.name, it.detail, Tones.red) { model.pick(it) } }
+                        item { Entry(R.drawable.ic_world, stringResource(R.string.pick_on_map), stringResource(R.string.pick_on_map_text), Tones.teal, onClick = model::pickOnMap) }
                     }
                 else -> Suggestions(model, state, data, hasPosition)
             }
@@ -109,6 +110,7 @@ private fun Suggestions(model: MainViewModel, state: UiState, data: AppData, has
         if (state.search == SearchFor.FROM || (state.search == SearchFor.TO && hasPosition)) {
             item { Entry(R.drawable.ic_locate, stringResource(R.string.your_position), "", Tones.blue) { model.pick(null) } }
         }
+        if (state.search != SearchFor.EXPLORE) item { Entry(R.drawable.ic_world, stringResource(R.string.pick_on_map), "", Tones.teal, onClick = model::pickOnMap) }
         items(favorites, key = { it.id }) { f ->
             Entry(f.kind.icon(), f.title(), f.place.detail.ifEmpty { f.place.name }, f.kind.tone) { model.pick(f.place) }
         }

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -213,7 +215,9 @@ private fun ServerCard(address: String, test: Load<Health>, change: Load<Unit>, 
     val colors = MaterialTheme.colorScheme
     val problem = (test as? Load.Failed)?.problem ?: if (test is Load.Ready && test.value.status == "preparing") Problem.PREPARING else null
     val waiting = problem == Problem.PREPARING
-    val failed = problem != null && !waiting
+    val parts = (test as? Load.Ready)?.value?.services?.let(::overall) ?: Overall.OK
+    val failed = (problem != null && !waiting) || parts == Overall.DOWN
+    val partly = parts == Overall.PARTLY_DOWN
     Surface(
         Modifier.fillMaxWidth().padding(top = Space.s), shape = RoundedCornerShape(28.dp),
         color = if (failed) colors.errorContainer else colors.surfaceContainer, contentColor = if (failed) colors.onErrorContainer else colors.onSurface,
@@ -222,7 +226,8 @@ private fun ServerCard(address: String, test: Load<Health>, change: Load<Unit>, 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
                 Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     Disc(problem?.icon() ?: R.drawable.ic_server, if (failed) Tones.red else if (waiting) Tones.amber else Tones.green, 60.dp)
-                    if (test is Load.Ready && problem == null) Surface(Modifier.align(Alignment.BottomEnd).size(24.dp), shape = CircleShape, color = colors.surfaceContainer) {
+                    if (partly) Image(painterResource(R.drawable.ic_warning), stringResource(R.string.service_stopped), Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp).size(28.dp))
+                    else if (test is Load.Ready && problem == null && !failed) Surface(Modifier.align(Alignment.BottomEnd).size(24.dp), shape = CircleShape, color = colors.surfaceContainer) {
                         Surface(Modifier.padding(2.dp), shape = CircleShape, color = Tones.green, contentColor = Color.White) { AppIcon(R.drawable.ic_check, Modifier.padding(2.dp), stringResource(R.string.server_connected)) }
                     }
                 }
@@ -242,7 +247,7 @@ private fun ServerCard(address: String, test: Load<Health>, change: Load<Unit>, 
                     Text(stringResource(R.string.address_kept, stringResource(it.problem.text())), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (test is Load.Ready) ServiceRow(test.value.services)
+            if (test is Load.Ready) ServicesFold(test.value.services)
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 Button(onTest, Modifier.weight(1f), enabled = test != Load.Loading) {
                     if (test == Load.Loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else AppIcon(R.drawable.ic_bolt, Modifier.size(18.dp))

@@ -66,6 +66,9 @@ inline fun <T, R> Load<T>.map(change: (T) -> R): Load<R> = when (this) {
 /** Which field a search result fills. */
 enum class SearchFor { EXPLORE, FROM, TO, HOME, WORK }
 
+/** A point being chosen on the map, near [start] if it is known. [name] is what the user typed. */
+data class Picking(val target: SearchFor, val start: Point?, val name: String?)
+
 sealed interface Panel {
     data object None : Panel
     data class Spot(val place: Place) : Panel
@@ -91,6 +94,7 @@ data class UiState(
     val search: SearchFor? = null,
     val query: String = "",
     val results: Load<List<Place>> = Load.Idle,
+    val picking: Picking? = null,
     val panel: Panel = Panel.None,
     val following: Boolean = false,
     val waitingForPosition: Boolean = false,
@@ -327,9 +331,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** For an address that nobody has written on the map yet, or without the position of the phone. */
+    fun pickOnMap() = ui.update {
+        val typed = it.query.trim()
+        val first = (it.results as? Load.Ready)?.value?.firstOrNull()?.takeIf { typed.isNotEmpty() }
+        searchJob?.cancel()
+        it.copy(
+            search = null, following = false,
+            picking = Picking(it.search ?: SearchFor.EXPLORE, first?.let { p -> Point(p.lat, p.lon) }, typed.takeIf { t -> t.any(Char::isDigit) }),
+        )
+    }
+
+    fun cancelPicking() = ui.update { it.copy(picking = null) }
+
+    fun usePoint(at: Point) {
+        val picking = state.value.picking ?: return
+        ui.update { it.copy(picking = null) }
+        viewModelScope.launch {
+            val near = try { backend.reverse(at, language) } catch (_: ServerException) { null }
+            val name = picking.name ?: near?.name ?: AppLanguage.wrap(getApplication()).getString(R.string.dropped_pin)
+            pick(Place(name, near?.detail ?: "%.5f, %.5f".format(Locale.ROOT, at.lat, at.lon), at.lat, at.lon), picking.target)
+        }
+    }
+
     /** [place] is null for the current position. */
-    fun pick(place: Place?) {
-        val target = state.value.search ?: SearchFor.EXPLORE
+    fun pick(place: Place?, target: SearchFor = state.value.search ?: SearchFor.EXPLORE) {
         searchJob?.cancel()
         if (place != null) store.update { it.withRecent(place) }
         val old = state.value.panel as? Panel.Directions

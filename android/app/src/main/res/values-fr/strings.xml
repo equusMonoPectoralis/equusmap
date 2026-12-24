@@ -118,7 +118,7 @@
     <string name="theme_dark">Sombre</string>
     <string name="keep_recents">Retenir les recherches récentes</string>
     <string name="keep_recents_text">Seulement sur ce téléphone. Désactiver les efface.</string>
-    <string name="about_text">Version %1$s. Logiciel libre sous licence GPL-3.0. Données de carte © contributeurs OpenStreetMap, disponibles sous Open Database License. Schéma de carte © OpenMapTiles.</string>
+    <string name="about_text">Version %1$s. Logiciel libre sous licence GPL-3.0. Données de carte © contributeurs OpenStreetMap, disponibles sous Open Database License. Adresses françaises : Base Adresse Nationale, Licence Ouverte 2.0. Schéma de carte © OpenMapTiles.</string>
     <string name="meters">%1$d\u00A0m</string>
     <string name="kilometers">%1$s\u00A0km</string>
     <string name="minutes">%1$d\u00A0min</string>
@@ -272,4 +272,14 @@
     <string name="open_guide">Lire le guide</string>
     <string name="problem_service_down">Ce service de votre serveur est en panne. Le reste de l\'application fonctionne.</string>
     <string name="problem_service_off">Cette fonctionnalité n\'est pas disponible sur votre serveur. Le guide explique comment l\'ajouter.</string>
+    <string name="then">Puis</string>
+    <string name="services">Services</string>
+    <string name="services_ok">Tout fonctionne</string>
+    <string name="services_down">Ne répond pas : %1$s</string>
+    <string name="opened">Ouvert</string>
+    <string name="folded">Fermé</string>
+    <string name="pick_on_map">Choisir sur la carte</string>
+    <string name="pick_on_map_text">Si le numéro exact manque</string>
+    <string name="pick_help">Déplacez la carte pour mettre le repère au bon endroit.</string>
+    <string name="use_point">Utiliser ce point</string>
 </resources>

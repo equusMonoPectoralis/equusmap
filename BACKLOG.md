@@ -50,6 +50,8 @@ Not verified: a real phone away from home, a country the size of France, memory 
 | T7 | Public transport | Timetables per region, refresh, journeys, time choice, map | Paris journeys on the emulator; test network in the install test; unit tests | feature/transit | done |
 | T8 | Configuration | Addresses, folders and versions in `.env` | Install test with volumes and with folders | feature/settings-and-config | done |
 | T3 | Stops on the way | | | | to do |
+| T12 | World behind the region | Choice with sizes: region only, region and simple world map (countries, cities, main roads), whole world | Size measured and shown before the download | | to do |
+| T13 | French house numbers, point on the map | National address base added to the index | Unit tests, Île-de-France index | feature/release-and-look | done |
 | T4 | Languages | Choice in the app; French; Kabyle to be read again by a speaker | Android 10 and 16 emulators; every text present in French | feature/services-and-languages | done |
 | T9 | Services | On or off in `.env`, state of each one in the app, breakdown isolated | Install test with a service stopped and all turned off; emulator | feature/services-and-languages | done |
 | T10 | Look | Dock, directions, day and time | Light, dark, large font | feature/services-and-languages | done |

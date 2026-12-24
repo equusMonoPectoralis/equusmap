@@ -88,3 +88,23 @@ func TestAreaWithoutSearchAndRoads(t *testing.T) {
 		}
 	}
 }
+
+// The index of a map must never be used with the tiles of the next one.
+func TestMapReplaced(t *testing.T) {
+	e := setup(t, false)
+	address := func() string {
+		_, rest, _ := strings.Cut(e.do("GET", "/map/styles/light.json?base=http://x", "").Body.String(), `"pmtiles://http://x`)
+		path, _, _ := strings.Cut(rest, `"`)
+		return path
+	}
+	old := address()
+	e.want(e.do("GET", old, ""), 200)
+	os.WriteFile(filepath.Join(e.dir, "map", "region.pmtiles"), []byte("PMTiles-another-map"), 0o644)
+	w := e.do("GET", old, "", "Range", "bytes=0-6")
+	e.want(w, 404)
+	if now := address(); now == old {
+		t.Error("same address for another map")
+	} else {
+		e.want(e.do("GET", now, ""), 200)
+	}
+}

@@ -98,5 +98,5 @@ class Areas(context: Context) {
 }
 
 fun localStyle(style: String, map: String, fonts: String): String = style
-    .replace("pmtiles://${Areas.STYLE_BASE}/map/region.pmtiles", "pmtiles://file://$map")
+    .replace(Regex("pmtiles://${Regex.escape(Areas.STYLE_BASE)}/map/[^\"]*region\\.pmtiles"), Regex.escapeReplacement("pmtiles://file://$map"))
     .replace("${Areas.STYLE_BASE}/map/fonts", "file://$fonts")

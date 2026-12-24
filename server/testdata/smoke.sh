@@ -15,7 +15,7 @@ EQUUSMAP_PORT=$port
 EQUUSMAP_IMAGE=$1
 EQUUSMAP_VERSION=$2
 REGION=custom
-REGION_PBF_URL=https://download.geofabrik.de/europe/monaco-latest.osm.pbf
+REGION_PBF_URL=http://samples/monaco.osm.pbf
 REGION_ADDRESSES_URL=http://samples/addresses.jsonl.zst
 REGION_OUTLINE_URL=http://samples/monaco.poly
 TRANSIT_FEEDS=http://samples/gtfs.zip
@@ -64,7 +64,7 @@ has "region" "$(get "$url/api/v1/region")" '"west":7.'
 has "setup" "$(get "$url/api/v1/setup")" '"state":"ready","region":"Custom","name":"Custom","fixed":true'
 has "region set in .env wins" "$(get -X PUT "$url/api/v1/setup" -d '{"region":"malta"}')" region_fixed
 get --compressed "$url/api/v1/regions" | grep -q '"id":"monaco"' || fail "list of regions"
-has "style" "$(get "$url/map/styles/dark.json")" "pmtiles://$url/map/region.pmtiles"
+has "style" "$(get "$url/map/styles/dark.json")" "pmtiles://$url/map/tiles/"
 has "address" "$(get -G --data-urlencode "q=7 avenue de la costa" "$url/api/v1/search")" '"housenumber":"7"'
 has "reverse" "$(get "$url/api/v1/reverse?lat=43.7396&lon=7.4273")" Monaco
 has "route" "$(get "$url/api/v1/route" -d '{"locations":[{"lat":43.731234,"lon":7.414321},{"lat":43.7401,"lon":7.4269}],"costing":"auto","format":"osrm","banner_instructions":true}')" bannerInstructions

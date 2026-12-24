@@ -1,22 +1,25 @@
 package io.github.equusmap.ui
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -49,6 +54,7 @@ import io.github.equusmap.navigation.RouteStatus
 import io.github.equusmap.navigation.VoiceGuide
 import io.github.equusmap.ui.theme.GuidanceColors
 import io.github.equusmap.ui.theme.Space
+import io.github.equusmap.ui.theme.goodColor
 import java.util.Date
 import kotlinx.coroutines.delay
 
@@ -93,24 +99,34 @@ fun BoxScope.NavigationOverlay(
 @Composable
 private fun Maneuver(g: Guidance) {
     val content = g.instruction?.primaryContent
-    Surface(
-        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, shadowElevation = 6.dp,
-        color = GuidanceColors.background, contentColor = GuidanceColors.text,
-    ) {
-        Row(Modifier.padding(Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
-            AppIcon(if (g.arrived) R.drawable.ic_arrive else maneuverIcon(content?.maneuverType, content?.maneuverModifier), Modifier.size(64.dp))
-            Column(Modifier.weight(1f)) {
-                if (g.arrived) {
-                    Text(stringResource(R.string.arrived), fontSize = 32.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp)
-                    Text(g.destination.name, fontSize = 22.sp, lineHeight = 28.sp)
-                } else {
-                    Text(distanceText(g.metersToManeuver), fontSize = 40.sp, fontWeight = FontWeight.Bold, lineHeight = 44.sp)
-                    // Announced once per manoeuvre, not at every metre.
-                    Text(
-                        content?.text.orEmpty(), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        fontSize = 24.sp, lineHeight = 30.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    )
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), shadowElevation = 8.dp, color = GuidanceColors.background, contentColor = GuidanceColors.text) {
+        Column(Modifier.background(Brush.verticalGradient(listOf(GuidanceColors.top, GuidanceColors.background)))) {
+            Row(Modifier.padding(Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+                Surface(shape = RoundedCornerShape(20.dp), color = GuidanceColors.text.copy(alpha = 0.14f), contentColor = GuidanceColors.text) {
+                    AppIcon(if (g.arrived) R.drawable.ic_arrive else maneuverIcon(content?.maneuverType, content?.maneuverModifier), Modifier.padding(Space.s).size(72.dp))
                 }
+                Column(Modifier.weight(1f)) {
+                    if (g.arrived) {
+                        Text(stringResource(R.string.arrived), fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp)
+                        Text(g.destination.name, fontSize = 20.sp, lineHeight = 26.sp)
+                    } else {
+                        Text(distanceText(g.metersToManeuver), fontSize = 40.sp, fontWeight = FontWeight.Black, lineHeight = 44.sp)
+                        // Announced once per manoeuvre, not at every metre.
+                        Text(
+                            content?.text.orEmpty(), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            fontSize = 22.sp, fontWeight = FontWeight.Medium, lineHeight = 27.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            val next = g.next?.primaryContent
+            if (!g.arrived && next != null) Row(
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.18f)).padding(horizontal = Space.l, vertical = Space.s),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
+            ) {
+                Text(stringResource(R.string.then), fontSize = 18.sp)
+                AppIcon(maneuverIcon(next.maneuverType, next.maneuverModifier), Modifier.size(30.dp))
+                Text(next.text, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -145,25 +161,22 @@ private fun Status(navigator: Navigator, g: Guidance) {
 private fun Trip(navigator: Navigator, g: Guidance, onOverview: () -> Unit) {
     val muted by (navigator.voice?.muteState ?: return).collectAsStateWithLifecycle()
     val arrival = DateFormat.getTimeFormat(LocalContext.current).format(Date(System.currentTimeMillis() + (g.secondsLeft * 1000).toLong()))
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, shadowElevation = 6.dp) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), shadowElevation = 8.dp) {
         Row(Modifier.padding(Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            if (g.arrived) {
+                Button(navigator::stop, Modifier.weight(1f).heightIn(min = 60.dp), shape = RoundedCornerShape(20.dp)) { Text(stringResource(R.string.finish), style = MaterialTheme.typography.titleMedium) }
+                return@Row
+            }
             Column(Modifier.weight(1f).padding(start = Space.s)) {
-                if (!g.arrived) {
-                    Text(arrival, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(stringResource(R.string.route_summary, durationText(g.secondsLeft), distanceText(g.metersLeft)), style = MaterialTheme.typography.bodyLarge)
-                }
+                Text(durationText(g.secondsLeft), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = goodColor(), maxLines = 1)
+                Text(stringResource(R.string.route_summary, arrival, distanceText(g.metersLeft)), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (!g.arrived) {
-                FilledTonalIconButton({ navigator.mute(!muted) }, Modifier.size(56.dp)) {
-                    AppIcon(if (muted) R.drawable.ic_mute else R.drawable.ic_volume, Modifier.size(28.dp), stringResource(if (muted) R.string.unmute else R.string.mute))
-                }
-                FilledTonalIconButton(onOverview, Modifier.size(56.dp)) { AppIcon(R.drawable.ic_overview, Modifier.size(28.dp), stringResource(R.string.overview)) }
+            FilledTonalIconButton({ navigator.mute(!muted) }, Modifier.size(56.dp)) {
+                AppIcon(if (muted) R.drawable.ic_mute else R.drawable.ic_volume, Modifier.size(28.dp), stringResource(if (muted) R.string.unmute else R.string.mute))
             }
-            Button(
-                navigator::stop, Modifier.padding(vertical = Space.xs),
-                colors = if (g.arrived) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError),
-            ) {
-                Text(stringResource(if (g.arrived) R.string.finish else R.string.stop), Modifier.padding(vertical = Space.m), style = MaterialTheme.typography.titleMedium)
+            FilledTonalIconButton(onOverview, Modifier.size(56.dp)) { AppIcon(R.drawable.ic_overview, Modifier.size(28.dp), stringResource(R.string.overview)) }
+            FilledIconButton(navigator::stop, Modifier.size(56.dp), colors = IconButtonDefaults.filledIconButtonColors(Tones.red, Color.White)) {
+                AppIcon(R.drawable.ic_close, Modifier.size(30.dp), stringResource(R.string.stop))
             }
         }
     }

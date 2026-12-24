@@ -125,7 +125,7 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	reply(w, 200, map[string]any{
-		"name": "equusmap", "status": status, "version": s.cfg.Version, "api_version": APIVersion, "services": states,
+		"name": "equusmap", "status": status, "version": s.cfg.Version, "api_version": APIVersion, "services": states, "map_version": s.mapVersion(),
 		"features": map[string]bool{"history": s.cfg.HistoryEnabled},
 	})
 }

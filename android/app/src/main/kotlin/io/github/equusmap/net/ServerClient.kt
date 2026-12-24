@@ -55,6 +55,7 @@ data class Health(
     /** ok, preparing, down, off or none, for map, search, routing and transit. */
     val services: Map<String, String> = emptyMap(),
     val features: Map<String, Boolean> = emptyMap(),
+    @SerialName("map_version") val mapVersion: String = "",
 )
 
 @Serializable
@@ -117,7 +118,10 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
 
     fun url(path: String): HttpUrl = base.newBuilder().addPathSegments(path).build()
 
-    fun styleUrl(dark: Boolean): String = styleUrl(dark, base.toString().trimEnd('/')).toString()
+    /** Set by the backend; a new map gives the style a new address. */
+    @Volatile var mapVersion = ""
+
+    fun styleUrl(dark: Boolean): String = styleUrl(dark, base.toString().trimEnd('/')).newBuilder().addQueryParameter("map", mapVersion).build().toString()
 
     /** [address] is written in the style, in front of each file it uses. */
     fun styleUrl(dark: Boolean, address: String): HttpUrl = url("map/styles/${if (dark) "dark" else "light"}.json")

@@ -39,6 +39,8 @@ Map colours live in `server/styles/build.py`.
 - The logo is a horseshoe around a navigation arrow. The position is a blue dot on the map, and an arrow while driving.
 - A place is an orange pin; the destination of a route is the same pin with a chequered flag.
 - All other icons are Material Symbols, rounded.
+- Arrows of the guidance are thick, on a lighter square, to be read at a glance; the turn that follows closely is announced below.
+- Orange triangle: one part fails and the rest works. Red: nothing works. What is turned off is grey and is not a problem.
 - White drawings on coloured discs, on every screen. A thing keeps its colour: home and car blue, work and walking amber, bicycle and routes green, public transport and saved places purple, destination and breakdown red, off grey.
 
 ## Connection

@@ -73,6 +73,8 @@ data class MapContent(
     /** Rings of an area to point out. */
     val shape: List<List<Point>> = emptyList(),
     val pin: Point? = null,
+    /** Where to look, without a marker. */
+    val lookAt: Point? = null,
     val routes: List<List<Point>> = emptyList(),
     val selected: Int = 0,
     val legs: List<MapLeg> = emptyList(),
@@ -195,6 +197,9 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
                 m.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(near).zoom((near.zoom - 1.5).coerceIn(0.0, 6.0)).build()))
             }
         }
+    }
+    LaunchedEffect(ready, content.lookAt) {
+        content.lookAt?.let { m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.lat, it.lon), 17.5)) }
     }
     val finish = content.routes.isNotEmpty() || content.legs.isNotEmpty()
     LaunchedEffect(ready, content.pin, finish, content.top, content.bottom, content.start) {

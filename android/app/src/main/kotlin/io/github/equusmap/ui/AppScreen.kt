@@ -162,7 +162,8 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
     val journey = directions?.takeIf { it.mode == TravelMode.TRANSIT }?.let { d -> (d.journeys as? Load.Ready)?.value?.journeys?.getOrNull(d.selected) }
     val rides = remember(journey) { journey?.legs.orEmpty().map { MapLeg(it.points, it.paint, it.onFoot) }.filter { it.points.size > 1 } }
     val lines = remember(routes) { routes.map { r -> r.geometry.map { Point(it.lat, it.lng) } } }
-    BackHandler(panel != Panel.None) {
+    BackHandler(state.picking != null, model::cancelPicking)
+    BackHandler(panel != Panel.None && state.picking == null) {
         val to = directions?.to
         model.show(if (to != null) Panel.Spot(to) else Panel.None)
     }
@@ -174,7 +175,8 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
     val look = guidance?.location?.let { Point(it.latitude, it.longitude) } ?: centre
     var area by remember { mutableStateOf<Area?>(null) }
     if (offline) look?.let { model.backend.areas.covering(it) }?.let { if (it != area) area = it }
-    val style = remember(dark, offline, areas, area) { model.backend.mapStyle(dark, offline, look) }
+    val mapVersion by model.backend.mapVersion.collectAsStateWithLifecycle()
+    val style = remember(dark, offline, areas, area, mapVersion) { model.backend.mapStyle(dark, offline, look) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp || (maxWidth > maxHeight && maxWidth >= 600.dp)
@@ -203,6 +205,23 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                 model.navigator, g, offline, landscape, state.following, { model.follow(true) },
                 { model.follow(false); overview++ }, { t, b -> hidden = t to b },
             )
+            return@BoxWithConstraints
+        }
+        state.picking?.let { picking ->
+            var at by remember { mutableStateOf(model.mapCentre) }
+            MapCanvas(
+                MapContent(style = style, dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value, openAt = model.mapCentre, lookAt = picking.start, location = position, compassTop = WindowTop() + with(density) { 80.dp.roundToPx() }),
+                remember(model) {
+                    object : MapEvents {
+                        override fun onLongPress(at: Point) = Unit
+                        override fun onRouteTap(index: Int) = Unit
+                        override fun onMoved(centre: Point) { model.mapCentre = centre; at = centre }
+                        override fun onTrackingLost() = Unit
+                    }
+                },
+                stringResource(R.string.map_description), Modifier.fillMaxSize(),
+            )
+            PointPicker(picking, model::cancelPicking) { (at ?: picking.start)?.let(model::usePoint) }
             return@BoxWithConstraints
         }
         if (panel == Panel.None) start = 0
@@ -258,7 +277,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             Column(Modifier.onSizeChanged { header = it.height }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = Space.s)) {
                 Box(sides.padding(horizontal = Space.l).widthIn(max = if (wide && panel != Panel.None) 360.dp else 560.dp)) {
                     if (directions != null) RouteFields(model, directions) { model.show(Panel.None) }
-                    else SearchBar((panel as? Panel.Spot)?.place?.name, offline || state.region is Load.Failed, { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) }) { model.show(Panel.None) }
+                    else SearchBar((panel as? Panel.Spot)?.place?.name, offline || state.region is Load.Failed, overall(model.services.collectAsStateWithLifecycle().value).let { it == Overall.DOWN || it == Overall.PARTLY_DOWN }, { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) }) { model.show(Panel.None) }
                 }
             }
             Row(sides.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {

@@ -23,6 +23,7 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/equusMonoPectoralis/equusmap/server/internal/api"
+	"github.com/equusMonoPectoralis/equusmap/server/internal/france"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/prepare"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/regions"
 	"github.com/equusMonoPectoralis/equusmap/server/internal/store"
@@ -286,6 +287,9 @@ func prepareData(ctx context.Context, args []string) error {
 		ToolVersion: env("MAP_TOOL_VERSION", "unknown"), Memory: env("PREPARE_MEMORY", "2g"),
 		Languages: env("SEARCH_LANGUAGES", "en,fr,de"), Update: *update, Log: logger(),
 	}
+	if enabled("FRENCH_ADDRESSES") {
+		c.FrenchURL = france.URL
+	}
 	if *watch {
 		return prepare.Watch(ctx, c, name)
 	}
@@ -312,7 +316,7 @@ func filter(args []string) error {
 	if err != nil {
 		return err
 	}
-	kept, err := prepare.Filter(os.Stdin, os.Stdout, area)
+	kept, err := prepare.Filter(os.Stdin, os.Stdout, area, nil)
 	fmt.Fprintln(os.Stderr, "places kept:", kept)
 	return err
 }

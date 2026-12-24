@@ -42,14 +42,14 @@ func TestFilterKeepsHeadersAndLocalPlaces(t *testing.T) {
 		`{"type":"Place","content":[{"name":"out","centroid":[50,2]}]}` + "\n" +
 		`{"type":"Place","content":[{"name":"` + long + `","centroid":[2,2]}]}` // no final newline
 	var b strings.Builder
-	n, err := Filter(strings.NewReader(in), &b, o)
+	n, err := Filter(strings.NewReader(in), &b, o, nil)
 	if err != nil || n != 2 {
 		t.Fatalf("kept %d, %v", n, err)
 	}
 	if s := b.String(); strings.Contains(s, `"out"`) || !strings.Contains(s, "NominatimDumpFile") || !strings.Contains(s, long) {
 		t.Fatal("wrong lines kept")
 	}
-	if _, err := Filter(strings.NewReader(`{"type":"Place","content":[{}]}`), &b, o); err == nil {
+	if _, err := Filter(strings.NewReader(`{"type":"Place","content":[{}]}`), &b, o, nil); err == nil {
 		t.Error("unknown format accepted silently")
 	}
 }

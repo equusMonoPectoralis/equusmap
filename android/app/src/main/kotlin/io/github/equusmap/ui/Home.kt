@@ -2,21 +2,27 @@ package io.github.equusmap.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -32,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.equusmap.MainViewModel
+import io.github.equusmap.Picking
 import io.github.equusmap.R
 import io.github.equusmap.SearchFor
 import io.github.equusmap.data.AppData
@@ -39,7 +47,7 @@ import io.github.equusmap.data.FavoriteKind
 import io.github.equusmap.ui.theme.Space
 
 @Composable
-fun SearchBar(place: String?, alert: Boolean, onSearch: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
+fun SearchBar(place: String?, alert: Boolean, warning: Boolean, onSearch: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onSearch, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(28.dp), shadowElevation = 6.dp, color = colors.surface) {
         Row(Modifier.padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
@@ -49,7 +57,10 @@ fun SearchBar(place: String?, alert: Boolean, onSearch: () -> Unit, onSettings: 
                 color = if (place == null) colors.onSurfaceVariant else colors.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium,
             )
-            if (place == null) BadgedBox({ if (alert) Badge(Modifier.offset((-8).dp, 8.dp).size(12.dp)) }) { IconAction(R.drawable.ic_settings, R.string.settings, onClick = onSettings) }
+            if (place == null) BadgedBox({
+                if (alert) Badge(Modifier.offset((-8).dp, 8.dp).size(12.dp))
+                else if (warning) Image(painterResource(R.drawable.ic_warning), null, Modifier.offset((-8).dp, 8.dp).size(18.dp))
+            }) { IconAction(R.drawable.ic_settings, R.string.settings, onClick = onSettings) }
             else IconAction(R.drawable.ic_close, R.string.close, onClick = onClose)
         }
     }
@@ -105,6 +116,32 @@ fun ServicesNotice(services: Map<String, String>, onOpen: () -> Unit) {
                 Text(names, style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.service_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+/** The map moves under a pin that stays in the middle. */
+@Composable
+fun BoxScope.PointPicker(picking: Picking, onCancel: () -> Unit, onUse: () -> Unit) {
+    // The tip of the pin is at the centre: 55 of its 58 units are above.
+    Image(painterResource(R.drawable.map_pin), null, Modifier.align(Alignment.Center).offset(y = (-26).dp))
+    Surface(
+        Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = Space.l, vertical = Space.s).widthIn(max = 560.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp), shadowElevation = 6.dp,
+    ) {
+        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_back, R.string.back, onClick = onCancel)
+            Text(picking.name ?: stringResource(R.string.pick_on_map), Modifier.weight(1f).padding(horizontal = Space.s), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Surface(
+        Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(Space.m).widthIn(max = 480.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp), shadowElevation = 6.dp,
+    ) {
+        Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            Text(stringResource(R.string.pick_help), style = MaterialTheme.typography.bodyMedium)
+            Button(onUse, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(20.dp)) { Text(stringResource(R.string.use_point)) }
+            Attribution(Modifier)
         }
     }
 }

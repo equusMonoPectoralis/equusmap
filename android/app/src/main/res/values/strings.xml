@@ -125,7 +125,7 @@
     <string name="theme_dark">Dark</string>
     <string name="keep_recents">Remember recent searches</string>
     <string name="keep_recents_text">Only on this phone. Turning this off erases them.</string>
-    <string name="about_text">Version %1$s. Free software under GPL-3.0. Map data © OpenStreetMap contributors, available under the Open Database License. Map schema © OpenMapTiles.</string>
+    <string name="about_text">Version %1$s. Free software under GPL-3.0. Map data © OpenStreetMap contributors, available under the Open Database License. French addresses: Base Adresse Nationale, Licence Ouverte 2.0. Map schema © OpenMapTiles.</string>
     <string name="meters">%1$d\u00A0m</string>
     <string name="kilometers">%1$s\u00A0km</string>
     <string name="minutes">%1$d\u00A0min</string>
@@ -279,4 +279,14 @@
     <string name="open_guide">Read the guide</string>
     <string name="problem_service_down">This service of your server has stopped. The rest of the app works.</string>
     <string name="problem_service_off">This function is not available on your server. The guide tells how to add it.</string>
+    <string name="then">Then</string>
+    <string name="services">Services</string>
+    <string name="services_ok">Everything works</string>
+    <string name="services_down">Not answering: %1$s</string>
+    <string name="opened">Open</string>
+    <string name="folded">Closed</string>
+    <string name="pick_on_map">Choose on the map</string>
+    <string name="pick_on_map_text">If the exact number is missing</string>
+    <string name="pick_help">Move the map to put the pin on the exact place.</string>
+    <string name="use_point">Use this point</string>
 </resources>

@@ -39,6 +39,14 @@ class Backend(context: Context, val areas: Areas) {
 
     /** True while the server cannot be reached. */
     val offline: StateFlow<Boolean> = away.asStateFlow()
+    private val kept = context.getSharedPreferences("map", Context.MODE_PRIVATE)
+    private val version = MutableStateFlow(kept.getString("version", null).orEmpty())
+
+    /**
+     * The map the server had when it last answered. Kept between two starts: MapLibre
+     * draws the style it remembers first, which would point at a map that is gone.
+     */
+    val mapVersion: StateFlow<String> = version.asStateFlow()
     private val states = MutableStateFlow(emptyMap<String, String>())
 
     /** State of each service of the server: ok, preparing, down, off or none. Empty until it told. */
@@ -51,6 +59,7 @@ class Backend(context: Context, val areas: Areas) {
             value?.onFailure = { scope.launch { if (!away.value && checking?.isActive != true) checking = launch { check() } } }
             away.value = network.activeNetwork == null
             states.value = emptyMap()
+            value?.mapVersion = version.value
             retry()
         }
 
@@ -92,7 +101,13 @@ class Backend(context: Context, val areas: Areas) {
     private suspend fun check() {
         val c = client ?: return
         try {
-            states.value = c.quick.health().services
+            val health = c.quick.health()
+            states.value = health.services
+            if (health.mapVersion.isNotEmpty() && health.mapVersion != version.value) {
+                kept.edit().putString("version", health.mapVersion).apply()
+                c.mapVersion = health.mapVersion
+                version.value = health.mapVersion
+            }
             away.value = false
         } catch (e: ServerException) {
             if (e.problem == Problem.UNREACHABLE) lost()

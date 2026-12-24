@@ -199,7 +199,7 @@ func TestDeleteDataRevokesAccess(t *testing.T) {
 
 func TestStyleUsesTheAddressOfThePhone(t *testing.T) {
 	e := setup(t, false)
-	if b := e.do("GET", "/map/styles/light.json?base=http://192.168.1.5:8080/", "").Body.String(); !strings.Contains(b, `"pmtiles://http://192.168.1.5:8080/map/region.pmtiles"`) {
+	if b := e.do("GET", "/map/styles/light.json?base=http://192.168.1.5:8080/", "").Body.String(); !strings.Contains(b, `"pmtiles://http://192.168.1.5:8080/map/tiles/`) {
 		t.Error("base ignored")
 	}
 	if b := e.do("GET", "/map/styles/light.json?base=javascript:x", "").Body.String(); !strings.Contains(b, `"pmtiles://http://example.com/map`) {

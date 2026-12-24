@@ -54,6 +54,7 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 | `REGION` | Empty: the map is chosen in the app. Otherwise a name from the list, such as `ile-de-france`, or `custom`. The app can then no longer change it |
 | `REGION_NAME`, `REGION_PBF_URL`, `REGION_ADDRESSES_URL`, `REGION_OUTLINE_URL` | For `custom`: name shown in the app, OpenStreetMap extract (.osm.pbf), [Photon dump](https://download1.graphhopper.com/public/) of the country (.jsonl.zst), Geofabrik outline (.poly) |
 | `SEARCH_LANGUAGES` | Languages of place names |
+| `FRENCH_ADDRESSES` | For a map of France: adds the house numbers of the national address base (Base Adresse Nationale), most of which OpenStreetMap lacks. On by default |
 | `PREPARE_MEMORY`, `PHOTON_MEMORY`, `ROUTING_THREADS` | Memory and processors |
 | `SEARCH_ENABLED`, `ROUTING_ENABLED`, `TRANSIT_ENABLED` | `false` turns a service off. See [Services](#services) |
 | `TRANSIT_FEEDS` | Addresses of more timetables (GTFS, .zip), separated by spaces |
@@ -263,6 +264,7 @@ Remove this access at any time with `equusmap devices` and `equusmap revoke`.
 | `prepare` stops without a message | Not enough memory: raise `PREPARE_MEMORY`, or free some |
 | The app says a service has stopped | `docker compose ps` shows which one is not healthy, `docker compose logs NAME` tells why |
 | No public transport in the app | `docker compose logs prepare transit`. Maybe no open timetable, or not enough memory |
-| Address unknown | OpenStreetMap may not have it: [add it](https://www.openstreetmap.org) |
+| Address unknown | OpenStreetMap may not have it: [add it](https://www.openstreetmap.org). In the app, **Choose on the map** puts the point by hand |
+| "preparation failed" with "connection refused" | The site of the maps was away for a moment. The server tries again by itself, first after 30 seconds, then less and less often |
 
 Logs hold the route name, status and duration. Never a search, position or token.
