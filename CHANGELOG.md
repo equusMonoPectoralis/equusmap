@@ -5,7 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 ## [Unreleased]
 
 ### Android app
-- Functions that Android and the map library no longer recommend are replaced, and libraries for processors that Android no longer runs on are left out.
+- Screen functions that Android no longer recommends are replaced, and libraries for processors that Android no longer runs on are left out.
 
 ## [0.2.0] - 2026-12-24
 
