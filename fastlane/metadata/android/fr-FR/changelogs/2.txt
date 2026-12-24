@@ -1,0 +1,1 @@
+Première version publique : carte, recherche, itinéraires, transports en commun, guidage vocal, zones hors ligne, Android Auto. Il vous faut votre propre serveur equusMap.

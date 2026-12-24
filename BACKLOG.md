@@ -65,4 +65,4 @@ Not verified: a real walk or ride, a real car, the display behind the wheel, the
 | 0.5 | Public transport: live delays, guidance during the journey |
 | Later | F-Droid, Google Play, iOS, traffic, satellite, street view (Panoramax) |
 
-Nothing is published on Docker Hub before every planned version is finished (owner's decision, 2026-12-23).
+0.2.0 is the first public version; 1.0 comes after real use and the versions above (owner's decision, 2026-12-24).

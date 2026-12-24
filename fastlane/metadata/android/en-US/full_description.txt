@@ -1,0 +1,16 @@
+equusMap is a maps and navigation app that talks to your own server and to nothing else. No Google Play Services, no account, no telemetry.
+
+<b>You need a server.</b> It is free software too and starts with Docker on a home machine. The guide is on the project page. The app does nothing useful without it.
+
+* Vector map, light and dark
+* Search of addresses and places
+* Routes by car, bicycle and on foot, with alternatives and spoken guidance
+* Public transport where open timetables exist (planned times, without delays)
+* Offline areas: map, search, routes and guidance without the server
+* Saved places, copied to your server only if you want
+* Android Auto
+* English, French, and a first version in Kabyle
+
+Your position goes only to your server, when you search or ask for a route. Trips are never kept unless you turn it on.
+
+This is a young project: do not rely on it as your only way to find your route. Map data © OpenStreetMap contributors.

@@ -145,7 +145,7 @@ fun RouteFields(model: MainViewModel, panel: Panel.Directions, onClose: () -> Un
                 Column {
                     End(R.drawable.ic_locate, Tones.blue, R.string.from, panel.from?.name ?: stringResource(R.string.your_position)) { model.openSearch(SearchFor.FROM) }
                     HorizontalDivider(Modifier.padding(start = 56.dp))
-                    End(R.drawable.ic_place, Tones.red, R.string.to, panel.to?.name ?: stringResource(R.string.search_to)) { model.openSearch(SearchFor.TO) }
+                    End(R.drawable.ic_arrive, Tones.red, R.string.to, panel.to?.name ?: stringResource(R.string.search_to)) { model.openSearch(SearchFor.TO) }
                 }
             }
             IconAction(R.drawable.ic_swap, R.string.swap, Modifier.padding(horizontal = Space.xs), model::swap)

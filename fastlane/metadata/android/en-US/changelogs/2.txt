@@ -1,0 +1,1 @@
+First public version: map, search, routes, public transport, spoken guidance, offline areas, Android Auto. You need your own equusMap server.

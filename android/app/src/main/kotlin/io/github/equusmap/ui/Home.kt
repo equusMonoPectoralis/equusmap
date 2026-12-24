@@ -41,9 +41,9 @@ import io.github.equusmap.ui.theme.Space
 @Composable
 fun SearchBar(place: String?, alert: Boolean, onSearch: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(onSearch, Modifier.fillMaxWidth().heightIn(min = 60.dp), shape = RoundedCornerShape(30.dp), shadowElevation = 6.dp, color = colors.surface) {
+    Surface(onSearch, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(28.dp), shadowElevation = 6.dp, color = colors.surface) {
         Row(Modifier.padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
-            Disc(if (place == null) R.drawable.ic_search else R.drawable.ic_place, if (place == null) colors.primary else Tones.red, 44.dp)
+            if (place == null) AppIcon(R.drawable.ic_search, Modifier.padding(start = Space.m).size(26.dp)) else Disc(R.drawable.ic_place, Tones.red, 40.dp)
             Text(
                 place ?: stringResource(R.string.search_hint), Modifier.weight(1f).padding(horizontal = Space.m),
                 color = if (place == null) colors.onSurfaceVariant else colors.onSurface,
@@ -58,8 +58,8 @@ fun SearchBar(place: String?, alert: Boolean, onSearch: () -> Unit, onSettings: 
 /** The four things most done, near the thumb. */
 @Composable
 fun Dock(model: MainViewModel, data: AppData, modifier: Modifier, onFavorites: () -> Unit) {
-    Surface(modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
-        Row(Modifier.padding(Space.s), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+    Surface(modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+        Row(Modifier.padding(Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             for ((kind, label, missing) in listOf(
                 Triple(FavoriteKind.HOME, R.string.home, R.string.set_home), Triple(FavoriteKind.WORK, R.string.work, R.string.set_work),
             )) {
@@ -83,12 +83,12 @@ private fun Tile(@DrawableRes icon: Int, color: Color, @StringRes label: Int, @S
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Box {
-            Disc(icon, color, 48.dp)
-            if (add) Surface(Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp).size(20.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = color) {
+            Disc(icon, color, 40.dp)
+            if (add) Surface(Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp).size(18.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = color) {
                 AppIcon(R.drawable.ic_zoom_in, Modifier.padding(2.dp))
             }
         }
-        DiscLabel(stringResource(label), Modifier.padding(horizontal = 2.dp))
+        DiscLabel(stringResource(label), Modifier.padding(horizontal = 2.dp), MaterialTheme.typography.labelMedium)
     }
 }
 

@@ -1,6 +1,6 @@
 # equusMap server
 
-Self-hosted maps, address search and car navigation for the equusMap Android app. One port, no account, no third party while you use it.
+Self-hosted maps, address search, routes and public transport for the equusMap Android app. One port, no account, no third party while you use it.
 
 **Young project.** Source, issues and full guide: https://github.com/equusMonoPectoralis/equusmap
 
@@ -14,10 +14,10 @@ docker compose up -d
 docker compose exec api equusmap pair
 ```
 
-The default region is Monaco. Set `REGION=ile-de-france` in `.env` for the Paris area. This image alone is not enough: the compose file also starts Valhalla for routes.
+The app then asks which part of the world you need, and the server prepares it. This image alone is not enough: the compose file also starts Valhalla for routes and MOTIS for public transport.
 
 ## Tags
 
-`0.1.0` never changes, `0.1` follows fixes, `latest` is the newest release. Platforms: `linux/amd64`, `linux/arm64`.
+`0.2.0` never changes, `0.2` follows fixes, `latest` is the newest release. Platforms: `linux/amd64`, `linux/arm64`.
 
 Licence GPL-3.0. Map data © OpenStreetMap contributors, ODbL.

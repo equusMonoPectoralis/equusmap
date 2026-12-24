@@ -230,10 +230,11 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         val all = content.routes.flatten() + content.legs.flatMap { it.points }
         if (all.size > 1 && content.tracking == Tracking.NONE) {
             val bounds = LatLngBounds.Builder().includes(all.map { LatLng(it.lat, it.lon) }).build()
+            val pin = (48 * res.displayMetrics.density).toInt() // the marker of the destination stands above its point
             // This padding replaces the one of the map, so it must include what bars and sheets hide.
             val margin = (40 * res.displayMetrics.density).toInt()
             m.animateCamera(
-                CameraUpdateFactory.newLatLngBounds(bounds, content.start + margin, content.top + margin, content.end + margin, content.bottom + margin),
+                CameraUpdateFactory.newLatLngBounds(bounds, content.start + margin, content.top + margin + pin, content.end + margin, content.bottom + margin),
             )
         }
     }

@@ -5,7 +5,47 @@ on:
 permissions:
   contents: read
 jobs:
+  # Everything that can fail without publishing anything comes first.
+  apk:
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag, the version and the change log agree
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          grep -q "versionName = \"$version\"" android/app/build.gradle.kts || { echo "::error::The tag and versionName differ"; exit 1; }
+          grep -q "^## \[$version\] - 20" CHANGELOG.md || { echo "::error::CHANGELOG.md has no dated section for $version"; exit 1; }
+          code=$(sed -n 's/.*versionCode = //p' android/app/build.gradle.kts)
+          test -s "fastlane/metadata/android/en-US/changelogs/$code.txt" || { echo "::error::No F-Droid change log for $code"; exit 1; }
+      - name: The secrets exist
+        env:
+          A: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          B: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          C: ${{ secrets.DOCKERHUB_USERNAME }}
+          D: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: test -n "$A" && test -n "$B" && test -n "$C" && test -n "$D" || { echo "::error::A secret is missing, see docs/release.md"; exit 1; }
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 25}
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install the NDK, which strips the native libraries
+        shell: sh
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$(sed -n 's/.*ndkVersion = "\(.*\)"/\1/p' android/app/build.gradle.kts)" > /dev/null
+      - name: Build the signed APK files
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          EQUUSMAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          EQUUSMAP_KEYSTORE: ${{ runner.temp }}/release.jks
+        run: |
+          printf %s "$KEYSTORE_BASE64" | base64 -d > "$EQUUSMAP_KEYSTORE"
+          cd android && ./gradlew -PsplitApks testDebugUnitTest assembleRelease
+          rm "$EQUUSMAP_KEYSTORE"
+      - name: Prepare the files of the release
+        run: server/testdata/release.sh "${GITHUB_REF_NAME#v}" out notes.md
+      - uses: actions/upload-artifact@v7
+        with: {name: release, path: "out\nnotes.md", if-no-files-found: error}
   image:
+    needs: apk
     runs-on: ubuntu-latest
     environment: release
     steps:
@@ -13,7 +53,6 @@ jobs:
       - id: v
         run: |
           version=${GITHUB_REF_NAME#v}
-          grep -q "versionName = \"$version\"" android/app/build.gradle.kts || { echo "The tag and versionName differ"; exit 1; }
           echo "full=$version" >> "$GITHUB_OUTPUT"
           echo "minor=${version%.*}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v4
@@ -37,6 +76,7 @@ jobs:
             equusmonopectoralis/equusmap-server:${{ steps.v.outputs.minor }}
             equusmonopectoralis/equusmap-server:latest
       - uses: peter-evans/dockerhub-description@v5
+        continue-on-error: true
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -46,37 +86,11 @@ jobs:
   github:
     needs: image
     runs-on: ubuntu-latest
-    environment: release
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with: {distribution: temurin, java-version: 25}
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Install the NDK, which strips the native libraries
-        shell: sh
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$(sed -n 's/.*ndkVersion = "\(.*\)"/\1/p' android/app/build.gradle.kts)" > /dev/null
-      - name: Build the signed APK files
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          EQUUSMAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          EQUUSMAP_KEYSTORE: ${{ runner.temp }}/release.jks
-        run: |
-          printf %s "$KEYSTORE_BASE64" | base64 -d > "$EQUUSMAP_KEYSTORE"
-          cd android && ./gradlew -PsplitApks testDebugUnitTest assembleRelease
-          rm "$EQUUSMAP_KEYSTORE"
+      - uses: actions/download-artifact@v8
+        with: {name: release}
       - name: Create the release
-        env: {GH_TOKEN: "${{ github.token }}"}
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          mkdir out
-          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
-            cp "android/app/build/outputs/apk/release/app-$abi-release.apk" "out/equusmap-$version-$abi.apk"
-          done
-          cp server/docker-compose.yml out/
-          sed "s/^EQUUSMAP_VERSION=.*/EQUUSMAP_VERSION=$version/" server/example.env > out/example.env
-          (cd out && sha256sum * > SHA256SUMS)
-          awk -v v="$version" '/^## /{on=index($0,"["v"]")>0; next} on' CHANGELOG.md > notes.md
-          test -s notes.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
-          gh release create "$GITHUB_REF_NAME" out/* --title "equusMap $version" --notes-file notes.md
+        env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "equusMap ${GITHUB_REF_NAME#v}" --notes-file notes.md

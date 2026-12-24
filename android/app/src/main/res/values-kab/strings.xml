@@ -13,16 +13,16 @@
     <string name="camera_denied">Sans l\'appareil photo, tapez l\'adresse et le code.</string>
     <string name="server_address">Tansa n uqeddac</string>
     <string name="server_address_hint">192.168.1.20:8080</string>
-    <string name="server_address_help">Adresse et port, ou votre domaine : https://maps.example.com</string>
+    <string name="server_address_help">Adresse et port, ou votre domaine : https://maps.example.com</string>
     <string name="change_address">Beddel tansa</string>
     <string name="change_address_text">Pour le même serveur joint autrement, par exemple par votre domaine ou votre VPN.</string>
     <string name="address_kept">%1$s L\'ancienne adresse est gardée.</string>
     <string name="pairing_code">Tangalt n usdukkel</string>
     <string name="connect">Qqen</string>
     <string name="connecting">Tuqqna…</string>
-    <string name="address_invalid">Cette adresse n\'est pas valide. Exemple : https://maps.example.com</string>
-    <string name="address_insecure">Cette adresse publique n\'utilise pas HTTPS : d\'autres pourraient voir où vous allez. Utilisez https://, ou l\'adresse de votre maison ou de votre VPN.</string>
-    <string name="http_title">Se connecter sans chiffrement ?</string>
+    <string name="address_invalid">Cette adresse n\'est pas valide. Exemple : https://maps.example.com</string>
+    <string name="address_insecure">Cette adresse publique n\'utilise pas HTTPS : d\'autres pourraient voir où vous allez. Utilisez https://, ou l\'adresse de votre maison ou de votre VPN.</string>
+    <string name="http_title">Se connecter sans chiffrement ?</string>
     <string name="http_text">%1$s utilise HTTP. Toute personne sur le même réseau pourrait voir vos recherches et vos trajets. Continuez seulement chez vous ou par un VPN.</string>
     <string name="http_accept">Kemmel s HTTP</string>
     <string name="problem_unreachable">Aqeddac-ik ur d-yerri ara. Senqed tuqqna-inek.</string>
@@ -86,7 +86,7 @@
     <string name="sync_favorites">Semtawi idgan</string>
     <string name="sync_favorites_text">Les copie sur votre serveur et vos autres téléphones.</string>
     <string name="keep_history">Retenir mes trajets</string>
-    <string name="keep_history_text">Seulement sur ce téléphone : destination, heure et distance, jamais le chemin pris.</string>
+    <string name="keep_history_text">Seulement sur ce téléphone : destination, heure et distance, jamais le chemin pris.</string>
     <string name="send_history">Copier aussi les trajets sur mon serveur</string>
     <string name="send_history_text">Votre serveur doit l\'accepter avec HISTORY_ENABLED=true.</string>
     <string name="problem_history_off">Votre serveur n\'accepte pas les trajets. Mettez HISTORY_ENABLED=true dans son fichier .env, puis redémarrez-le.</string>
@@ -127,7 +127,7 @@
     <string name="problem_no_space">Il n\'y a pas assez de place libre sur ce téléphone.</string>
     <string name="offline_maps">Tikarḍiwin war tuqqna</string>
     <string name="offline_maps_text">Carte, recherche et itinéraires sans votre serveur</string>
-    <string name="offline_maps_help">Quand votre serveur ne répond pas, l\'application utilise ces zones : carte, recherche, itinéraires et recalcul. Elles restent sur ce téléphone.</string>
+    <string name="offline_maps_help">Quand votre serveur ne répond pas, l\'application utilise ces zones : carte, recherche, itinéraires et recalcul. Elles restent sur ce téléphone.</string>
     <string name="no_area">Ulac tamnaḍt deg tiliɣri-a.</string>
     <string name="add_area">Rnu tamnaḍt</string>
     <string name="choose_area">Fren tamnaḍt</string>
@@ -141,18 +141,18 @@
     <string name="area_number">Tamnaḍt %1$d</string>
     <string name="area_detail">%1$s · %2$s</string>
     <string name="area_outdated">%1$s · %2$s · toucher pour mettre à jour</string>
-    <string name="remove_area">Supprimer « %1$s » de ce téléphone ?</string>
+    <string name="remove_area">Supprimer « %1$s » de ce téléphone ?</string>
     <string name="area_preparing">Votre serveur prépare la zone…</string>
     <string name="area_progress">%1$s sur %2$s</string>
     <string name="area_installing">Asebded…</string>
-    <string name="downloading_area">Carte hors ligne : %1$s</string>
+    <string name="downloading_area">Carte hors ligne : %1$s</string>
     <string name="resume">Kemmel</string>
     <string name="mode_transit">Amesni azayez</string>
     <string name="computing_journeys">Anadi n yinigen…</string>
     <string name="no_journey">Ulac inig s umesni azayez deg wakud-a.</string>
     <string name="change_time">Beddel akud</string>
     <string name="planned_times">Horaires prévus, sans retards ni grèves.</string>
-    <string name="timetables_from">Horaires : %1$s</string>
+    <string name="timetables_from">Horaires : %1$s</string>
     <string name="from_to_time">%1$s – %2$s</string>
     <string name="licences">Licences</string>
     <string name="direct">Srid</string>
@@ -207,14 +207,14 @@
     <string name="use_position">Seqdec adig-iw</string>
     <string name="region_size">Votre serveur télécharge %1$s et a besoin d\'au plus %2$s de place libre (il a %3$s).</string>
     <string name="server_full">Votre serveur n\'a pas assez de place libre.</string>
-    <string name="heavy_region">C\'est une grande carte : il faut des heures et beaucoup de mémoire. Voir PREPARE_MEMORY dans le guide du serveur.</string>
+    <string name="heavy_region">C\'est une grande carte : il faut des heures et beaucoup de mémoire. Voir PREPARE_MEMORY dans le guide du serveur.</string>
     <string name="region_fixed">La carte est fixée dans le fichier .env de votre serveur (REGION).</string>
     <string name="region_not_owner">La personne qui a installé ce serveur choisit sa carte.</string>
     <string name="use_map">Seqdec takarḍa-a</string>
     <string name="current_map">Takarḍa yettwasqedcen</string>
     <string name="replace_map">Cette carte remplace l\'actuelle pour tous ceux qui utilisent ce serveur. La recherche et les itinéraires s\'arrêtent pendant sa préparation.</string>
     <string name="choose_other_map">Fren takarḍa nniḍen</string>
-    <string name="preparing_text">Vous pouvez fermer l\'application : votre serveur continue seul. La carte s\'ouvre ici dès qu\'elle est dessinée ; les adresses et les itinéraires suivent.</string>
+    <string name="preparing_text">Vous pouvez fermer l\'application : votre serveur continue seul. La carte s\'ouvre ici dès qu\'elle est dessinée ; les adresses et les itinéraires suivent.</string>
     <string name="preparation_failed">La préparation a échoué. Votre serveur va réessayer.</string>
     <string name="step_map">Asider n tkarḍa…</string>
     <string name="step_draw">Dessin de la carte…</string>
@@ -244,7 +244,7 @@
     <string name="maybe_off_route">Vous avez peut-être quitté l\'itinéraire</string>
     <string name="rerouting">Anadi n ubrid amaynut…</string>
     <string name="off_route_offline">Hors de l\'itinéraire, et votre serveur ne répond pas. L\'ancien itinéraire reste visible.</string>
-    <string name="no_voice">Pas de voix hors ligne sur ce téléphone. Installez-en une dans les réglages Android, à « synthèse vocale ».</string>
+    <string name="no_voice">Pas de voix hors ligne sur ce téléphone. Installez-en une dans les réglages Android, à « synthèse vocale ».</string>
     <string name="places_short">Idgan</string>
     <string name="language">Tutlayt</string>
     <string name="language_phone">Tutlayt n tiliɣri</string>
@@ -262,9 +262,9 @@
     <string name="state_none">Ulac dagi</string>
     <string name="state_ok_text">Ameẓlu-a iteddu.</string>
     <string name="state_preparing_text">Votre serveur prépare les données de ce service. Il n\'y a rien à faire.</string>
-    <string name="state_down_text">Votre serveur devrait avoir ce service, mais il ne répond pas. Le reste fonctionne. Sur le serveur, « docker compose ps » et « docker compose logs » disent pourquoi.</string>
+    <string name="state_down_text">Votre serveur devrait avoir ce service, mais il ne répond pas. Le reste fonctionne. Sur le serveur, « docker compose ps » et « docker compose logs » disent pourquoi.</string>
     <string name="state_off_text">Aqeddac-a ur yesseqdac ara ameẓlu-a.</string>
-    <string name="state_off_setting">Pour l\'ajouter, mettez %1$s=true dans le fichier .env du serveur, puis lancez « docker compose up -d ».</string>
+    <string name="state_off_setting">Pour l\'ajouter, mettez %1$s=true dans le fichier .env du serveur, puis lancez « docker compose up -d ».</string>
     <string name="state_none_text">Il n\'y a pas d\'horaires ouverts pour la région de ce serveur. Vous pouvez en ajouter vous-même.</string>
     <string name="open_guide">Ɣer amnir</string>
     <string name="problem_service_down">Ce service de votre serveur est en panne. Le reste de l\'application fonctionne.</string>

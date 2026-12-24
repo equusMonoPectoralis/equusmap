@@ -1,0 +1,16 @@
+equusMap est une application de cartes et de navigation qui parle à votre serveur, et à rien d'autre. Sans services Google Play, sans compte, sans télémétrie.
+
+<b>Il vous faut un serveur.</b> C'est aussi un logiciel libre, qui démarre avec Docker sur une machine à la maison. Le guide est sur la page du projet. Sans lui, l'application n'est pas utilisable.
+
+* Carte vectorielle, claire et sombre
+* Recherche d'adresses et de lieux
+* Itinéraires en voiture, à vélo et à pied, avec variantes et guidage vocal
+* Transports en commun là où les horaires sont ouverts (horaires prévus, sans les retards)
+* Zones hors ligne : carte, recherche, itinéraires et guidage sans le serveur
+* Lieux enregistrés, copiés sur votre serveur seulement si vous le voulez
+* Android Auto
+* Français, anglais, et une première version en kabyle
+
+Votre position ne va qu'à votre serveur, quand vous cherchez ou demandez un itinéraire. Les trajets ne sont jamais gardés sans votre accord.
+
+C'est un projet jeune : n'en faites pas votre seul moyen de trouver votre route. Données de carte © contributeurs OpenStreetMap.

@@ -1,6 +1,8 @@
 package io.github.equusmap.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -9,8 +11,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,7 +39,10 @@ object Tones {
 /** White drawing on a coloured disc: things are found by colour before they are read. */
 @Composable
 fun Disc(@DrawableRes icon: Int, color: Color, size: Dp = 40.dp, description: String? = null) =
-    Surface(Modifier.size(size), shape = CircleShape, color = color, contentColor = Color.White) { AppIcon(icon, Modifier.padding(size / 4.5f), description) }
+    Surface(Modifier.size(size), shape = CircleShape, color = color, contentColor = Color.White) {
+        // A little light from above. White stays readable on it.
+        Box(Modifier.background(Brush.verticalGradient(listOf(lerp(color, Color.White, 0.14f), color))), Alignment.Center) { AppIcon(icon, Modifier.padding(size / 4.5f), description) }
+    }
 
 /** One line under a disc: it shrinks before it is cut, for long words and large text. */
 @Composable

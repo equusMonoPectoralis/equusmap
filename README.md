@@ -6,7 +6,7 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-1F6A52" alt="Licence GPL-3.0"></a>
 </p>
 
-> **Young project.** Version 0.1 is not released yet: there is no Docker image or APK to download, so you build them. Do not rely on it as your only way to find your route.
+> **Young project.** Do not rely on it as your only way to find your route.
 
 | Map | Place | Route | Public transport | Navigation | Layers |
 |---|---|---|---|---|---|
@@ -16,12 +16,10 @@ Your phone talks to your server and to nothing else. No Google Play Services, no
 
 ## Start a server
 
-You need Docker with Compose and a 64-bit x86 machine. These commands start the server:
+You need Docker with Compose and a 64-bit x86 machine. Download `docker-compose.yml` and `example.env` from the [latest release](https://github.com/equusMonoPectoralis/equusmap/releases/latest) into an empty folder, then:
 
 ```sh
-git clone https://github.com/equusMonoPectoralis/equusmap.git && cd equusmap/server
-docker build -t equusmonopectoralis/equusmap-server:latest .
-cp example.env .env
+mv example.env .env
 docker compose up -d
 docker compose exec api equusmap pair
 ```
@@ -30,7 +28,11 @@ The last command shows a QR code and a pairing code for the app. The app then as
 
 Then read the [server guide](docs/server.md): sizes, HTTPS, Nginx, SWAG, Traefik, updates, backups.
 
-## Build the app
+## Install the app
+
+Take the APK from the [latest release](https://github.com/equusMonoPectoralis/equusmap/releases/latest): `arm64-v8a` suits almost every phone. [Obtainium](https://obtainium.imranr.dev) can follow this page and tell you about updates. Android 10 or later.
+
+### Build it yourself
 
 You need JDK 25 and the Android SDK (platform 37.1).
 
@@ -50,7 +52,7 @@ The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](doc
 | New route only after 8 s more than 40 m away | yes | |
 | Saved places, optional sync, export and import | yes | |
 | Trip history, off by default | yes | |
-| Offline areas: map, search, routes, guidance | yes (0.2) | |
+| Offline areas: map, search, routes, guidance | yes | |
 | English, French; Kabyle (first version) | yes | |
 | Each service can be turned off, and one that fails does not stop the others | yes | |
 | [Home Assistant](docs/server.md#home-assistant), without add-on | yes | |

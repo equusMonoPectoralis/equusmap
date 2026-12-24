@@ -15,15 +15,7 @@ The image is built for x86-64 and ARM64; ARM64 has not been tested yet.
 
 You need Docker with Compose, on any 64-bit x86 Linux machine: a home server, a NAS, a rented server.
 
-1. **Get the image.** None is published yet, so build it on the server:
-
-   ```sh
-   git clone https://github.com/equusMonoPectoralis/equusmap.git
-   cd equusmap/server
-   docker build -t equusmonopectoralis/equusmap-server:latest .
-   ```
-
-   If the server is too small to build, do this on another x86 machine and send the result: `docker save equusmonopectoralis/equusmap-server:latest | ssh SERVER docker load`. The server then only needs `docker-compose.yml` and `example.env`.
+1. **Get the files.** Download `docker-compose.yml` and `example.env` from the [latest release](https://github.com/equusMonoPectoralis/equusmap/releases/latest) into an empty folder. Docker downloads the images by itself.
 
 2. **Settings.** `cp example.env .env`, then edit `.env`. The one to change is `PUBLIC_URL`: the address your phone will use, for example `http://192.168.1.20:8080`.
 
@@ -35,6 +27,13 @@ You need Docker with Compose, on any 64-bit x86 Linux machine: a home server, a 
    ```
 
 4. **Outside your home**, choose a way in [Reach it from outside](#reach-it-from-outside).
+
+To build the image yourself instead:
+
+```sh
+git clone https://github.com/equusMonoPectoralis/equusmap.git && cd equusmap/server
+docker build -t equusmonopectoralis/equusmap-server:latest .
+```
 
 The containers are named `equusmap-api-1`, `equusmap-photon-1` and so on.
 
@@ -175,12 +174,11 @@ Any WireGuard server works: give the phone access to the private address of this
 
 ```sh
 docker compose exec -T api equusmap backup > equusmap-backup.db
-git pull
-docker build -t equusmonopectoralis/equusmap-server:latest .
+docker compose pull
 docker compose up -d
 ```
 
-Once images are published, `docker compose pull` will replace the two lines in the middle.
+If `EQUUSMAP_VERSION` names a version in `.env`, change it first. Read the notes of the release: when they say that `docker-compose.yml` has changed, take the new one too. If you build the image yourself, `git pull` and `docker build` replace `docker compose pull`.
 
 To go back, set the previous `EQUUSMAP_VERSION` in `.env`, run `docker compose up -d`, and restore the backup if the app reports errors.
 
@@ -264,7 +262,6 @@ Remove this access at any time with `equusmap devices` and `equusmap revoke`.
 | The app says the server is preparing | `docker compose logs -f prepare` |
 | `prepare` stops without a message | Not enough memory: raise `PREPARE_MEMORY`, or free some |
 | The app says a service has stopped | `docker compose ps` shows which one is not healthy, `docker compose logs NAME` tells why |
-| `docker compose up` cannot find the image | Build it first: see [Install](#install) |
 | No public transport in the app | `docker compose logs prepare transit`. Maybe no open timetable, or not enough memory |
 | Address unknown | OpenStreetMap may not have it: [add it](https://www.openstreetmap.org) |
 
