@@ -120,6 +120,13 @@ func TestPairingAttemptsAreLimited(t *testing.T) {
 		e.want(e.do("POST", "/api/v1/pair", `{"code":"WRONG","device_name":"x"}`), 403)
 	}
 	e.want(e.do("POST", "/api/v1/pair", `{"code":"WRONG","device_name":"x"}`), 429)
+	// A stranger cannot keep the owner out.
+	code, err := e.db.NewPairing("me", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.want(e.do("POST", "/api/v1/pair", `{"code":"`+code+`","device_name":"x"}`), 201)
+	e.want(e.do("POST", "/api/v1/pair", `{"code":"`+code+`","device_name":"x"}`), 429)
 }
 
 func TestLogsHoldNoPersonalData(t *testing.T) {

@@ -44,6 +44,7 @@ type server struct {
 	client *http.Client
 	pairs  limiter
 	areas  areas
+	states states
 }
 
 type handler func(http.ResponseWriter, *http.Request, store.Device)
@@ -159,34 +160,25 @@ func read(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
 	return err == nil
 }
 
-// limiter allows a fixed number of failed pairings per minute for the whole server.
+// limiter counts the failed pairings of the last minute, for the whole server.
 type limiter struct {
 	sync.Mutex
 	window time.Time
 	fails  int
 }
 
-func (l *limiter) blocked() bool {
+// fail counts one more, and tells whether there were too many.
+func (l *limiter) fail() bool {
 	l.Lock()
 	defer l.Unlock()
 	if time.Since(l.window) > time.Minute {
 		l.window, l.fails = time.Now(), 0
 	}
-	return l.fails >= 10
-}
-
-func (l *limiter) fail() {
-	l.Lock()
-	defer l.Unlock()
 	l.fails++
+	return l.fails > 10
 }
 
 func (s *server) pair(w http.ResponseWriter, r *http.Request) {
-	if s.pairs.blocked() {
-		w.Header().Set("Retry-After", "60")
-		fail(w, 429, "too_many_attempts", "Too many failed attempts, wait a minute")
-		return
-	}
 	var in struct {
 		Code   string `json:"code"`
 		Device string `json:"device_name"`
@@ -201,7 +193,13 @@ func (s *server) pair(w http.ResponseWriter, r *http.Request) {
 	}
 	d, token, err := s.db.Pair(in.Code, in.Device)
 	if errors.Is(err, store.ErrInvalidCode) {
-		s.pairs.fail()
+		// A right code always works: a stranger who sends wrong ones must not lock the owner out.
+		// Guessing 80 random bits within the ten minutes of a code is out of reach.
+		if s.pairs.fail() {
+			w.Header().Set("Retry-After", "60")
+			fail(w, 429, "too_many_attempts", "Too many failed attempts, wait a minute")
+			return
+		}
 		fail(w, 403, "invalid_code", "This pairing code is wrong, expired or already used")
 		return
 	} else if err != nil {

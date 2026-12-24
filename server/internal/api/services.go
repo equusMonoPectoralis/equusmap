@@ -104,15 +104,38 @@ func (s *server) state(ctx context.Context, name string) string {
 	return stateDown
 }
 
-// health always answers, whatever the state of the other containers.
-func (s *server) health(w http.ResponseWriter, r *http.Request) {
-	names := []string{"map", "search", "routing", "transit"}
-	found := make([]string, len(names))
+var serviceNames = []string{"map", "search", "routing", "transit"}
+
+// states remembers the services for a moment. Anyone may ask for them: without
+// this, each request from outside would become three to the engines.
+type states struct {
+	sync.Mutex
+	at    time.Time
+	found []string
+}
+
+const stateLife = time.Second
+
+func (s *server) services() []string {
+	s.states.Lock()
+	defer s.states.Unlock()
+	if time.Since(s.states.at) < stateLife {
+		return s.states.found
+	}
+	found := make([]string, len(serviceNames))
 	var wg sync.WaitGroup
-	for i, name := range names {
-		wg.Go(func() { found[i] = s.state(r.Context(), name) })
+	for i, name := range serviceNames {
+		// Not the context of a request: the answer also serves those who wait for it.
+		wg.Go(func() { found[i] = s.state(context.Background(), name) })
 	}
 	wg.Wait()
+	s.states.at, s.states.found = time.Now(), found
+	return found
+}
+
+// health always answers, whatever the state of the other containers.
+func (s *server) health(w http.ResponseWriter, _ *http.Request) {
+	names, found := serviceNames, s.services()
 	status, states := "ok", map[string]string{}
 	for i, name := range names {
 		states[name] = found[i]
