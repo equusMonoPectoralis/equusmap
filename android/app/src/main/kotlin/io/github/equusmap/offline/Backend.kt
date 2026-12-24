@@ -148,8 +148,8 @@ class Backend(context: Context, val areas: Areas) {
     suspend fun reverse(at: Point, language: String): Place? =
         answer(areas.covering(at)?.let { { areas.places(it).nearest(at) } }) { it.reverse(at.lat, at.lon, language) }
 
-    /** Only from the server: the list kept on the phone does not tell what a place is. */
-    suspend fun nearby(kind: PlaceKind, at: Point, language: String): List<Place> = answer(null) { it.nearby(kind.id, at, language) }
+    suspend fun nearby(kind: PlaceKind, at: Point, language: String): List<Place> =
+        answer(areas.covering(at)?.let { { areas.places(it).nearby(kind.id, at) ?: throw ServerException(Problem.UNREACHABLE) } }) { it.nearby(kind.id, at, language) }
 
     suspend fun along(kind: PlaceKind, line: List<Point>, mode: TravelMode, language: String, limit: Int = 10): List<AlongPlace> =
         answer(null) { it.along(kind.id, thin(line), mode, language, limit) }

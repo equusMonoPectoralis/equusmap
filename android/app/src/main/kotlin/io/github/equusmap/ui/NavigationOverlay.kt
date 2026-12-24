@@ -17,18 +17,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,11 +54,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.equusmap.Along
+import io.github.equusmap.Load
 import io.github.equusmap.R
+import io.github.equusmap.data.PlaceKind
 import io.github.equusmap.navigation.Guidance
 import io.github.equusmap.navigation.Navigator
 import io.github.equusmap.navigation.RouteStatus
 import io.github.equusmap.navigation.VoiceGuide
+import io.github.equusmap.net.AlongPlace
+import io.github.equusmap.net.ServerException
 import io.github.equusmap.ui.theme.GuidanceColors
 import io.github.equusmap.ui.theme.Space
 import io.github.equusmap.ui.theme.goodColor
@@ -71,6 +83,8 @@ fun BoxScope.NavigationOverlay(
     DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     var top = 0
     var bottom = 0
+    var looking by rememberSaveable { mutableStateOf(false) }
+    if (looking && !g.arrived) AheadSheet(navigator, g) { looking = false }
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(Space.m)) {
         val side = if (landscape) Modifier.width(SidePanel) else Modifier.fillMaxWidth()
         Column(
@@ -90,7 +104,13 @@ fun BoxScope.NavigationOverlay(
             horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             Attribution(Modifier.align(Alignment.Start))
-            if (!following && !g.arrived) Button(onRecentre, Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.recentre)) }
+            if (!g.arrived) Box(Modifier.fillMaxWidth()) {
+                if (!following) Button(onRecentre, Modifier.align(Alignment.Center).heightIn(min = 48.dp)) { Text(stringResource(R.string.recentre)) }
+                // Without the server, nobody knows what is along the route.
+                if (!offline) Surface({ looking = true }, Modifier.align(Alignment.CenterEnd).size(56.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+                    Box(contentAlignment = Alignment.Center) { AppIcon(R.drawable.ic_search, Modifier.size(28.dp), stringResource(R.string.along_route)) }
+                }
+            }
             Trip(navigator, g, onOverview)
         }
     }
@@ -143,6 +163,7 @@ private fun Status(navigator: Navigator, g: Guidance) {
     val text = when {
         g.arrived -> null
         g.computing -> R.string.rerouting
+        g.stopsRefused -> R.string.stops_refused
         g.status == RouteStatus.MAYBE_OFF_ROUTE -> R.string.maybe_off_route
         g.status == RouteStatus.OFF_ROUTE -> R.string.rerouting
         g.status == RouteStatus.OFF_ROUTE_OFFLINE -> R.string.off_route_offline
@@ -180,5 +201,29 @@ private fun Trip(navigator: Navigator, g: Guidance, onOverview: () -> Unit) {
                 AppIcon(R.drawable.ic_close, Modifier.size(30.dp), stringResource(R.string.stop))
             }
         }
+    }
+}
+
+/** Looks for fuel, food or a rest on what is left of the route: one touch makes it a stop. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AheadSheet(navigator: Navigator, g: Guidance, onClose: () -> Unit) {
+    var kind by rememberSaveable { mutableStateOf<PlaceKind?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var places by remember { mutableStateOf<Load<List<AlongPlace>>>(Load.Idle) }
+    LaunchedEffect(kind, attempt) {
+        val k = kind ?: return@LaunchedEffect
+        places = Load.Loading
+        places = try { Load.Ready(navigator.ahead(k)) } catch (e: ServerException) { Load.Failed(e.problem) }
+    }
+    ModalBottomSheet(onClose, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
+        Text(stringResource(R.string.along_route), Modifier.padding(horizontal = Space.xl).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        for (stop in g.stops) Row(Modifier.padding(start = Space.l, end = Space.s, top = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Disc(R.drawable.ic_place, Tones.amber, 40.dp, stringResource(R.string.stop_on_way))
+            Text(stop.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconAction(R.drawable.ic_close, R.string.remove_stop) { navigator.removeStop(stop) }
+        }
+        KindRow(PlaceKind.onTheWay.sortedByDescending { it == kind }, kind, Modifier.padding(vertical = Space.m)) { kind = it }
+        kind?.let { k -> AlongList(Along(k, places), { attempt++ }) { navigator.addStop(it); onClose() } }
     }
 }

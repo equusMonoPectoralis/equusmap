@@ -91,7 +91,7 @@ import io.github.equusmap.ui.theme.goodColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Page { MAP, SETTINGS, FAVORITES, HISTORY, AREAS, AREA, REGION, KINDS }
+enum class Page { MAP, SETTINGS, FAVORITES, HISTORY, AREAS, AREA, REGION, KINDS, DEVICES }
 
 @Composable
 fun AppScreen(model: MainViewModel, dark: Boolean) {
@@ -118,6 +118,7 @@ fun AppScreen(model: MainViewModel, dark: Boolean) {
         page == Page.FAVORITES -> FavoritesScreen(model, data, back, open)
         page == Page.KINDS -> KindsScreen(data, model::update, back)
         page == Page.HISTORY -> HistoryScreen(model, state, data) { page = it }
+        page == Page.DEVICES -> DevicesScreen(model) { page = Page.SETTINGS }
         page == Page.AREAS -> AreasScreen(model, state) { page = it }
         page == Page.AREA -> AreaPicker(model, state, dark) { page = it }
         // The map keeps its place while another page is open.

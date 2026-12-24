@@ -181,7 +181,7 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
             IconAction(R.drawable.ic_close, R.string.close) { model.along(null) }
         }
         KindRow(PlaceKind.onTheWay.sortedByDescending { it == along.kind }, along.kind, Modifier.padding(vertical = Space.s), model::along)
-        AlongList(model, along)
+        AlongList(along, { model.along(along.kind) }) { model.addStop(it) }
         return
     }
     ModeBar(panel, transit && panel.stops.isEmpty(), model::travel)
@@ -227,14 +227,14 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
 
 /** Places close to the route: touching one makes it a stop. */
 @Composable
-private fun ColumnScope.AlongList(model: MainViewModel, along: Along) = when (val places = along.places) {
-    is Load.Failed -> ProblemMessage(places.problem, Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { model.along(along.kind) }
+fun ColumnScope.AlongList(along: Along, onRetry: () -> Unit, onPick: (Place) -> Unit) = when (val places = along.places) {
+    is Load.Failed -> ProblemMessage(places.problem, Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), onRetry)
     is Load.Ready ->
         if (places.value.isEmpty()) Message(along.kind.icon, stringResource(R.string.nothing_along))
         else LazyColumn(Modifier.weight(1f)) {
             items(places.value) { p ->
                 val far = stringResource(R.string.along_detail, distanceText(p.meters), if (p.detourSeconds < 30) stringResource(R.string.no_detour) else stringResource(R.string.detour, durationText(p.detourSeconds)))
-                Entry(along.kind.icon, p.place.name, listOf(far, p.place.detail).filter { it.isNotEmpty() }.joinToString("\n"), along.kind.tone, { AppIcon(R.drawable.ic_zoom_in, description = stringResource(R.string.add_stop)) }) { model.addStop(p.place) }
+                Entry(along.kind.icon, p.place.name, listOf(far, p.place.detail).filter { it.isNotEmpty() }.joinToString("\n"), along.kind.tone, { AppIcon(R.drawable.ic_zoom_in, description = stringResource(R.string.add_stop)) }) { onPick(p.place) }
             }
         }
     else -> Row(Modifier.padding(Space.xl), verticalAlignment = Alignment.CenterVertically) {

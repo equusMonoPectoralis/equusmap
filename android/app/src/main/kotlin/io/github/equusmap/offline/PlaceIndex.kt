@@ -126,6 +126,19 @@ class PlaceIndex(file: File) : Closeable {
             .filter { it.second <= MAX_METERS }.minByOrNull { it.second }?.first
     }
 
+    /** The nearest places of one kind, or null when the list was made before it told the kinds. */
+    fun nearby(kind: String, at: Point, limit: Int = 20): List<Place>? {
+        if (read("SELECT * FROM places WHERE kind NOT IN ('t', 's', 'p') LIMIT 1").isEmpty()) return null
+        val lat = (at.lat * PlaceLine.SCALE).toInt()
+        val lon = (at.lon * PlaceLine.SCALE).toInt()
+        var found = emptyList<PlaceLine>()
+        for (reach in WIDER) {
+            found = read("SELECT * FROM places WHERE lat BETWEEN ${lat - reach} AND ${lat + reach} AND lon BETWEEN ${lon - reach * 2} AND ${lon + reach * 2} AND kind = ?", kind)
+            if (found.size >= limit) break
+        }
+        return found.sortedBy { kilometers(at, it.point) }.take(limit).map { it.place() }
+    }
+
     private fun read(sql: String, vararg arguments: String): List<PlaceLine> = db.rawQuery(sql, arguments).use { c ->
         List(c.count) {
             c.moveToPosition(it)
@@ -135,6 +148,7 @@ class PlaceIndex(file: File) : Closeable {
 
     companion object {
         private const val NEARBY = 1_000 // about 1 km
+        private val WIDER = listOf(2_000, 10_000, 50_000) // about 2, 11 and 55 km
         private const val MAX_METERS = 150.0
 
         /** Reads the place list and builds the index. [onLine] is called for each place. */

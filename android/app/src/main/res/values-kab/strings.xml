@@ -331,4 +331,10 @@
     <string name="show_names">Ismawen</string>
     <string name="show_names_text">Ismawen n yizenqan d temdinin</string>
     <string name="undo">Sefsex aneggaru</string>
+    <string name="devices">Tiliɣriwin yeqqnen</string>
+    <string name="devices_text">Tid yesɛan anekcum ɣer uqeddac-ik</string>
+    <string name="this_phone">Tiliɣri-a</string>
+    <string name="connected_on">Teqqen ass n %1$s</string>
+    <string name="remove_device_text">Tiliɣri-a ur tkeččem ara akk ɣer uqeddac-ik. Idgan-is yettwaskelsen ad qqimen deg-s.</string>
+    <string name="stops_refused">Ulac abrid s yiḥbasen-a. Abrid-ik ur ibeddel ara.</string>
 </resources>

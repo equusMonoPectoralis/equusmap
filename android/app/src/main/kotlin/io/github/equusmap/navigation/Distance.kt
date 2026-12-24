@@ -46,6 +46,14 @@ fun metersAlong(at: Point, line: List<Point>): Double {
     return along
 }
 
+/** What is left of [line] from the place closest to [at]. */
+fun lineAhead(at: Point, line: List<Point>): List<Point> {
+    val done = metersAlong(at, line)
+    var length = 0.0
+    val next = (1 until line.size).find { i -> length += metersBetween(line[i - 1], line[i]); length > done } ?: return line.takeLast(2)
+    return listOf(at) + line.drop(next)
+}
+
 /** The same line with at most [max] points, regularly chosen; the ends stay. */
 fun thin(line: List<Point>, max: Int = 2_500): List<Point> {
     if (line.size <= max) return line

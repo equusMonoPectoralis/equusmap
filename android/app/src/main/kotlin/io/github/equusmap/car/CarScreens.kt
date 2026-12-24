@@ -35,8 +35,10 @@ import io.github.equusmap.Load
 import io.github.equusmap.R
 import io.github.equusmap.data.FavoriteKind
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.PlaceKind
 import io.github.equusmap.navigation.Guidance
 import io.github.equusmap.navigation.RouteStatus
+import io.github.equusmap.net.AlongPlace
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.net.durationSeconds
 import io.github.equusmap.net.point
@@ -220,6 +222,7 @@ class RouteScreen(car: CarContext, private val model: CarModel, private val to: 
 
 class GuidanceScreen(car: CarContext, private val model: CarModel) : Screen(car) {
     init {
+        marker = GUIDANCE
         val muted = model.store.data.map { it.muted }.distinctUntilChanged()
         // The car limits how often a screen changes: only what can be read counts.
         lifecycleScope.launch {
@@ -232,6 +235,7 @@ class GuidanceScreen(car: CarContext, private val model: CarModel) : Screen(car)
         val g = model.navigator.state.value
         val muted = model.store.data.value.muted
         val actions = ActionStrip.Builder()
+        if (g?.arrived == false) actions.addAction(carContext.action(R.drawable.ic_search) { screenManager.push(AheadScreen(carContext, model)) })
         if (g?.arrived != true) actions.addAction(carContext.action(if (muted) R.drawable.ic_mute else R.drawable.ic_volume) { model.navigator.mute(!muted) })
         actions.addAction(Action.Builder().setTitle(carContext.getString(if (g?.arrived == true) R.string.finish else R.string.stop)).setOnClickListener { model.navigator.stop() }.build())
         val template = NavigationTemplate.Builder().setActionStrip(actions.build()).setMapActionStrip(carContext.mapActions(model)).setBackgroundColor(CarColor.GREEN)
@@ -247,6 +251,62 @@ class GuidanceScreen(car: CarContext, private val model: CarModel) : Screen(car)
         return if (g.computing || step == null) RoutingInfo.Builder().setLoading(true).build() else RoutingInfo.Builder().setCurrentStep(step, distance(g.metersToManeuver)).build()
     }
 }
+
+/** What to look for on what is left of the route. */
+class AheadScreen(car: CarContext, private val model: CarModel) : Screen(car) {
+    override fun onGetTemplate(): Template {
+        val list = ItemList.Builder()
+        for (kind in PlaceKind.onTheWay.take(carContext.listLimit())) list.addItem(
+            Row.Builder().setTitle(carContext.getString(kind.label)).setImage(carContext.icon(kind.icon)).setBrowsable(true)
+                .setOnClickListener { screenManager.push(AheadPlacesScreen(carContext, model, kind)) }.build(),
+        )
+        return carContext.besideMap(model, carContext.getString(R.string.along_route), ListTemplate.Builder().setSingleList(list.build()))
+    }
+}
+
+/** Places of one kind along the route: one touch makes it a stop. */
+class AheadPlacesScreen(car: CarContext, private val model: CarModel, private val kind: PlaceKind) : Screen(car) {
+    private var places: Load<List<AlongPlace>> = Load.Loading
+
+    init {
+        lifecycleScope.launch {
+            places = try { Load.Ready(model.navigator.ahead(kind)) } catch (e: ServerException) { Load.Failed(e.problem) }
+            invalidate()
+        }
+    }
+
+    override fun onGetTemplate(): Template {
+        val template = ListTemplate.Builder()
+        when (val p = places) {
+            is Load.Ready -> {
+                val list = ItemList.Builder().setNoItemsMessage(carContext.getString(R.string.nothing_along))
+                for (found in p.value.take(carContext.listLimit())) list.addItem(row(found))
+                template.setSingleList(list.build())
+            }
+            is Load.Failed -> template.setSingleList(ItemList.Builder().setNoItemsMessage(carContext.getString(p.problem.text())).build())
+            else -> template.setLoading(true)
+        }
+        return carContext.besideMap(model, carContext.getString(kind.label), template)
+    }
+
+    private fun row(found: AlongPlace): Row {
+        val detour = if (found.detourSeconds < 30) carContext.getString(R.string.no_detour) else carContext.getString(R.string.detour, plainDuration(carContext.resources, found.detourSeconds))
+        val text = SpannableString("  · $detour")
+        text.setSpan(DistanceSpan.create(distance(found.meters)), 0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        return Row.Builder().setTitle(found.place.name).addText(text).setImage(carContext.icon(kind.icon)).setOnClickListener {
+            model.navigator.addStop(found.place)
+            screenManager.popTo(GUIDANCE)
+        }.build()
+    }
+}
+
+private const val GUIDANCE = "guidance"
+
+/** A list with its title, the map staying visible beside it. */
+private fun CarContext.besideMap(model: CarModel, title: String, list: ListTemplate.Builder): Template =
+    MapWithContentTemplate.Builder()
+        .setContentTemplate(list.setHeader(Header.Builder().setStartHeaderAction(Action.BACK).setTitle(title).build()).build())
+        .setMapController(MapController.Builder().setMapActionStrip(mapActions(model)).build()).build()
 
 internal fun estimate(meters: Double, seconds: Double): TravelEstimate =
     TravelEstimate.Builder(distance(meters), DateTimeWithZone.create(ZonedDateTime.now().plusSeconds(seconds.toLong()))).setRemainingTimeSeconds(seconds.toLong()).build()

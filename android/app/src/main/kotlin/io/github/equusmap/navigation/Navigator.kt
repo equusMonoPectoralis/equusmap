@@ -23,6 +23,7 @@ import io.github.equusmap.data.Trip
 import io.github.equusmap.map.Mark
 import io.github.equusmap.map.PhoneLocation
 import io.github.equusmap.map.STOP
+import io.github.equusmap.net.AlongPlace
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.net.durationSeconds
@@ -35,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +75,8 @@ data class Guidance(
     val stops: List<Place> = emptyList(),
     /** Rest areas along the way, for the map. */
     val rests: List<Place> = emptyList(),
+    /** The last change of stops was given up: no route was found through them. */
+    val stopsRefused: Boolean = false,
 ) {
     val marks get() = rests.map { Mark(it.point, PlaceKind.REST.image) } + stops.map { Mark(it.point, STOP) }
 }
@@ -96,6 +100,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private var lastAttemptFailed = false
     private var startedAt = 0L
     private var restJob: Job? = null
+    private var routeJob: Job? = null
     private var meters = 0.0
 
     fun start(route: Route, destination: Place, mode: TravelMode, stops: List<Place> = emptyList()) {
@@ -134,6 +139,52 @@ class Navigator(private val context: Context, private val store: AppStore, priva
             val found = try { backend.along(PlaceKind.REST, g.line, g.mode, AppLanguage.forServer(context), MOST_RESTS) } catch (_: ServerException) { return@launch }
             // Those of the other side of the motorway are a long way round.
             guidance.update { it?.copy(rests = found.filter { r -> r.detourSeconds < REST_DETOUR_SECONDS }.map { r -> r.place }) }
+        }
+    }
+
+    /** Places of one kind on what is left of the route. */
+    suspend fun ahead(kind: PlaceKind): List<AlongPlace> {
+        val g = guidance.value ?: return emptyList()
+        return backend.along(kind, g.location?.let { lineAhead(it.point, g.line) } ?: g.line, g.mode, AppLanguage.forServer(context))
+    }
+
+    fun addStop(place: Place) = changeStops { g -> (g.stops + place).distinct().sortedBy { metersAlong(it.point, g.line) } }
+
+    fun removeStop(place: Place) = changeStops { it.stops - place }
+
+    /** The old stops come back when no route goes through the new ones. */
+    private fun changeStops(change: (Guidance) -> List<Place>) {
+        val engine = core ?: return
+        val g = guidance.value?.takeIf { !it.arrived } ?: return
+        guidance.update { it?.copy(stops = change(g), stopsRefused = false) }
+        val heading = g.location?.takeIf { it.hasBearing() }?.bearing?.toDouble()
+        changeRoute(engine, g.location?.point ?: g.line.first(), heading) {
+            guidance.update { it?.copy(stops = g.stops, stopsRefused = true) }
+            delay(NOTICE_MILLIS)
+            guidance.update { it?.copy(stopsRefused = false) }
+        }
+    }
+
+    /** A new route from [at] through what is still ahead. The old one stays until it is there. */
+    private fun changeRoute(engine: FerrostarCore, at: Point, heading: Double?, onFailure: suspend () -> Unit) {
+        val current = guidance.value ?: return
+        routeJob?.cancel()
+        guidance.update { it?.copy(computing = true) }
+        routeJob = scope.launch {
+            try {
+                // Someone on foot can simply turn round.
+                val route = backend.routes(listOf(at, *current.ahead()), current.mode, language, alternatives = 0, heading = heading.takeIf { current.mode != TravelMode.WALK }).first()
+                engine.replaceRoute(route, config(current.mode))
+                monitor.onRouteReplaced()
+                catcher.reset()
+                lastAttemptFailed = false
+                guidance.update { it?.copy(line = route.line, status = RouteStatus.ON_ROUTE, computing = false) }
+                findRests()
+            } catch (_: ServerException) {
+                monitor.onRerouteFailed()
+                guidance.update { it?.copy(computing = false) }
+                onFailure()
+            }
         }
     }
 
@@ -221,23 +272,9 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         val status = if (decision.status == RouteStatus.OFF_ROUTE && lastAttemptFailed) RouteStatus.OFF_ROUTE_OFFLINE else decision.status
         guidance.update { it?.copy(status = status, location = shown.toAndroidLocation()) }
         if (!decision.reroute) return
-        guidance.update { it?.copy(computing = true) }
-        scope.launch {
-            try {
-                // Someone on foot can simply turn round.
-                val heading = if (current.mode == TravelMode.WALK) null else raw.courseOverGround?.degrees?.toDouble()
-                val route = backend.routes(listOf(at, *current.ahead()), current.mode, language, alternatives = 0, heading = heading).first()
-                engine.replaceRoute(route, config(current.mode))
-                monitor.onRouteReplaced()
-                catcher.reset()
-                lastAttemptFailed = false
-                guidance.update { it?.copy(line = route.line, status = RouteStatus.ON_ROUTE, computing = false) }
-                findRests()
-            } catch (_: ServerException) {
-                monitor.onRerouteFailed()
-                lastAttemptFailed = true
-                guidance.update { it?.copy(status = RouteStatus.OFF_ROUTE_OFFLINE, computing = false) }
-            }
+        changeRoute(engine, at, raw.courseOverGround?.degrees?.toDouble()) {
+            lastAttemptFailed = true
+            guidance.update { it?.copy(status = RouteStatus.OFF_ROUTE_OFFLINE) }
         }
     }
 
@@ -261,7 +298,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
 
     private fun Guidance.ahead() = (stops + destination).map { it.point }.toTypedArray()
 
-    private companion object { const val MIN_TRIP_METERS = 100.0; const val STOP_METERS = 35.0; const val MOST_RESTS = 30; const val REST_DETOUR_SECONDS = 300 }
+    private companion object { const val MIN_TRIP_METERS = 100.0; const val STOP_METERS = 35.0; const val NOTICE_MILLIS = 8_000L; const val MOST_RESTS = 30; const val REST_DETOUR_SECONDS = 300 }
 }
 
 private class GpsProvider(private val phone: PhoneLocation) : NavigationLocationProviding {

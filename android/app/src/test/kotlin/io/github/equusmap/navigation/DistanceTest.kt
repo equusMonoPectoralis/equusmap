@@ -31,4 +31,12 @@ class DistanceTest {
         org.junit.Assert.assertEquals(100, thin.size)
         org.junit.Assert.assertEquals(line.first() to line.last(), thin.first() to thin.last())
     }
+
+    @Test fun `what is left of a line`() {
+        val line = listOf(Point(49.0, 2.0), Point(49.1, 2.0), Point(49.1, 2.1))
+        val at = Point(49.05, 2.0)
+        assertEquals(listOf(at) + line.drop(1), lineAhead(at, line))
+        assertEquals(line.last(), lineAhead(Point(49.1, 2.2), line).last())
+        assertEquals(line, lineAhead(line.first(), line))
+    }
 }

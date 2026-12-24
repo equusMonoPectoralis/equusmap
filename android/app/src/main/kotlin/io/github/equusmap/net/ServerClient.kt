@@ -92,8 +92,9 @@ data class AreaSize(val download: Long, val storage: Long)
 @Serializable
 private data class PairAnswer(val token: String)
 
+/** A phone that has access to the server. */
 @Serializable
-private data class Device(val id: String, val current: Boolean)
+data class Device(val id: String, val name: String = "", @SerialName("created_at") val createdAt: Long = 0, val current: Boolean = false)
 
 @Serializable
 private data class Devices(val devices: List<Device>)
@@ -298,9 +299,12 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
     }
 
     suspend fun revokeThisDevice() {
-        val current = decode<Devices>(get(url("api/v1/devices"))).devices.find { it.current } ?: return
-        delete("api/v1/devices/${current.id}")
+        revoke(devices().find { it.current } ?: return)
     }
+
+    suspend fun devices(): List<Device> = decode<Devices>(get(url("api/v1/devices"))).devices
+
+    suspend fun revoke(device: Device) = delete("api/v1/devices/${device.id}")
 
     suspend fun sendTrip(trip: Trip) {
         val body = buildJsonObject {

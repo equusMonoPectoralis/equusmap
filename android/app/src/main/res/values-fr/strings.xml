@@ -334,4 +334,10 @@
     <string name="show_names">Libellés</string>
     <string name="show_names_text">Noms des rues, des villes et numéros</string>
     <string name="undo">Annuler le dernier</string>
+    <string name="devices">Téléphones connectés</string>
+    <string name="devices_text">Ceux qui ont accès à votre serveur</string>
+    <string name="this_phone">Ce téléphone</string>
+    <string name="connected_on">Connecté le %1$s</string>
+    <string name="remove_device_text">Ce téléphone n’aura plus accès à votre serveur. Ses lieux enregistrés restent dessus.</string>
+    <string name="stops_refused">Aucun itinéraire avec ces étapes. Le vôtre n’a pas changé.</string>
 </resources>

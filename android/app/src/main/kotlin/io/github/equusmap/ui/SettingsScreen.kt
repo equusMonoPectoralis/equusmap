@@ -132,6 +132,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                 }
             }
             Group {
+                Item(R.drawable.ic_phone, Tones.blue, stringResource(R.string.devices), stringResource(R.string.devices_text), { Chevron() }) { onPage(Page.DEVICES) }
                 Item(R.drawable.ic_delete, Tones.red, stringResource(R.string.erase_phone), danger = true) { erasing = R.string.erase_phone }
                 Item(R.drawable.ic_delete, Tones.red, stringResource(R.string.erase_server), danger = true) { erasing = R.string.erase_server }
                 Item(R.drawable.ic_leave, Tones.red, stringResource(R.string.disconnect), danger = true) { leaving = true }

@@ -341,4 +341,10 @@
     <string name="show_names">Names</string>
     <string name="show_names_text">Names of streets, towns and house numbers</string>
     <string name="undo">Undo</string>
+    <string name="devices">Connected phones</string>
+    <string name="devices_text">Those that have access to your server</string>
+    <string name="this_phone">This phone</string>
+    <string name="connected_on">Connected on %1$s</string>
+    <string name="remove_device_text">This phone will no longer have access to your server. Its saved places stay on it.</string>
+    <string name="stops_refused">No route with these stops. Yours has not changed.</string>
 </resources>
