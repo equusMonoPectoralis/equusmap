@@ -71,6 +71,7 @@ import io.github.equusmap.data.ThemeChoice
 import io.github.equusmap.net.Health
 import io.github.equusmap.net.Problem
 import io.github.equusmap.net.ServerException
+import io.github.equusmap.net.short
 import io.github.equusmap.ui.theme.Space
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -232,7 +233,7 @@ private fun ServerCard(address: String, test: Load<Health>, change: Load<Unit>, 
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(address.toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: address, style = MaterialTheme.typography.titleLarge)
+                    Text(address.toHttpUrlOrNull()?.short() ?: address, style = MaterialTheme.typography.titleLarge)
                     val text = when {
                         problem != null -> stringResource(problem.text())
                         test is Load.Ready -> stringResource(R.string.server_version, test.value.version)

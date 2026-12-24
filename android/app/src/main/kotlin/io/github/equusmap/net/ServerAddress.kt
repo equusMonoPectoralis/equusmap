@@ -50,6 +50,9 @@ fun isPrivateHost(host: String): Boolean {
     return "." !in h || listOf(".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net").any(h::endsWith)
 }
 
+/** The address as people write it: no "https://", and a port only when it is not the usual one. */
+fun HttpUrl.short(): String = toString().substringAfter("://").trimEnd('/')
+
 data class PairLink(val address: String, val code: String)
 
 /** Content of the QR code: equusmap://pair?url=...&code=... */

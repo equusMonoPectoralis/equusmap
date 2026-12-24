@@ -5,9 +5,11 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import android.util.Base64
+import android.util.Log
 import io.github.equusmap.net.AppJson
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -23,6 +25,7 @@ import kotlinx.serialization.SerializationException
 /** Keeps [AppData] in one private file, written atomically. */
 class AppStore(context: Context) {
     private val file = AtomicFile(File(context.filesDir, "data.json"))
+    private val unreadable = File(context.filesDir, "data.json.unreadable")
     private val state = MutableStateFlow(read())
     val data: StateFlow<AppData> = state.asStateFlow()
 
@@ -31,22 +34,31 @@ class AppStore(context: Context) {
     } catch (_: FileNotFoundException) {
         AppData()
     } catch (_: SerializationException) {
+        // Never seen, but it holds the saved places: kept aside instead of being replaced.
+        file.baseFile.copyTo(unreadable, overwrite = true)
         AppData()
     }
 
+    fun erase() {
+        unreadable.delete()
+        update { AppData() }
+    }
+
+    /** When the storage is full, the change is kept in memory and written with the next one. */
     @Synchronized
     fun update(change: (AppData) -> AppData) {
         val next = change(state.value)
         if (next == state.value) return
-        val out = file.startWrite()
+        state.value = next
+        var out: FileOutputStream? = null
         try {
+            out = file.startWrite()
             out.write(AppJson.encodeToString(AppData.serializer(), next).encodeToByteArray())
             file.finishWrite(out)
         } catch (e: IOException) {
             file.failWrite(out)
-            throw e
+            Log.w("equusMap", "The data could not be written", e)
         }
-        state.value = next
     }
 }
 

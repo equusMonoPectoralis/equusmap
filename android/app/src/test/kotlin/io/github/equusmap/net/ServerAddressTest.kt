@@ -1,5 +1,6 @@
 package io.github.equusmap.net
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,5 +42,14 @@ class ServerAddressTest {
         assertNull(parsePairLink("https://pair?code=A&url=b"))
         assertNull(parsePairLink("equusmap://pair?code=A"))
         assertFalse(isPrivateHost("fdomain.com"))
+    }
+
+    @Test fun `the usual port is not shown`() {
+        fun short(address: String) = address.toHttpUrl().short()
+        assertEquals("maps.example.com", short("https://maps.example.com:443/"))
+        assertEquals("maps.example.com:8443", short("https://maps.example.com:8443"))
+        assertEquals("192.168.1.20", short("http://192.168.1.20:80"))
+        assertEquals("192.168.1.20:8080/maps", short("http://192.168.1.20:8080/maps/"))
+        assertEquals("[fd00::1]:8080", short("http://[fd00::1]:8080"))
     }
 }

@@ -115,11 +115,11 @@ class AreaDownload(private val context: Context, private val backend: Backend) {
         state.update { it?.copy(phase = Phase.INSTALLING) }
         drawingFiles(client)
         val folder = File(areas.pending, "area").apply { deleteRecursively(); mkdirs() }
-        unzip(File(areas.pending, "roads.tar.gz"), File(folder, Areas.ROADS))
-        GZIPInputStream(File(areas.pending, "places.tsv.gz").inputStream().buffered(), BUFFER).bufferedReader().use { lines ->
+        unzip(File(areas.pending, AreaJob.ROADS), File(folder, Areas.ROADS))
+        GZIPInputStream(File(areas.pending, AreaJob.PLACES).inputStream().buffered(), BUFFER).bufferedReader().use { lines ->
             PlaceIndex.build(lines, File(folder, Areas.PLACES)) { ensureActive() }
         }
-        if (!File(areas.pending, "map.pmtiles").renameTo(File(folder, Areas.MAP))) throw IOException("The map could not be stored")
+        if (!File(areas.pending, AreaJob.MAP).renameTo(File(folder, Areas.MAP))) throw IOException("The map could not be stored")
         val bytes = folder.walk().filter { it.isFile }.sumOf { it.length() }
         areas.add(Area(job.id, asked.name, asked.bounds, job.data, bytes, System.currentTimeMillis()), folder, asked.replaces)
         areas.pending.deleteRecursively()
@@ -131,6 +131,7 @@ class AreaDownload(private val context: Context, private val backend: Backend) {
         var job = known?.let { try { client.areaJob(it.id) } catch (e: ServerException) { if (e.problem == Problem.AREA_GONE) null else throw e } }
             ?: client.requestArea(asked.bounds).also { save(asked.copy(job = it)) }
         while (true) {
+            if (!job.safe) throw ServerException(Problem.SERVER)
             when (job.status) {
                 "ready" -> return job
                 "preparing" -> delay(POLL_MILLIS)

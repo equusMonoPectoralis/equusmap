@@ -89,8 +89,9 @@ fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
         }
     }
 
+    // Any web page can open such a link: it only fills the fields, and the user decides.
     LaunchedEffect(state.pairLink) {
-        state.pairLink?.let { address = it.address; code = it.code; scanning = false; model.pairLinkShown(); submit() }
+        state.pairLink?.let { address = it.address; code = it.code; scanning = false; model.pairLinkShown() }
     }
 
     val context = LocalContext.current

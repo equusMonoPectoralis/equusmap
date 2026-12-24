@@ -70,7 +70,18 @@ data class Region(val west: Double, val south: Double, val east: Double, val nor
 
 /** Files being prepared by the server for one area. */
 @Serializable
-data class AreaJob(val id: String, val status: String, val data: String, val files: List<AreaFile> = emptyList())
+data class AreaJob(val id: String, val status: String, val data: String, val files: List<AreaFile> = emptyList()) {
+    /** These names become files of the phone: a server must not be able to choose where they go. */
+    val safe get() = ID.matches(id) && files.all { it.name in NAMES } && (status != "ready" || files.size == NAMES.size)
+
+    companion object {
+        const val MAP = "map.pmtiles"
+        const val ROADS = "roads.tar.gz"
+        const val PLACES = "places.tsv.gz"
+        private val NAMES = setOf(MAP, ROADS, PLACES)
+        private val ID = Regex("[A-Za-z0-9]{1,64}")
+    }
+}
 
 @Serializable
 data class AreaFile(val name: String, val bytes: Long, val sha256: String)

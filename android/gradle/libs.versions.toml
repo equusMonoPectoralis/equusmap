@@ -14,7 +14,7 @@ zxing = "3.6.0"
 serialization = "1.13.0"
 splash = "1.2.0"
 valhalla = "0.6.6"
-moshi = "1.15.1"
+moshi = "1.15.1" # the one of valhalla
 car = "1.8.0"
 
 [libraries]

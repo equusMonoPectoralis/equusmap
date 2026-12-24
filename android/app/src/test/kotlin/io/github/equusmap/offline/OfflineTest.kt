@@ -1,5 +1,7 @@
 package io.github.equusmap.offline
 
+import io.github.equusmap.net.AreaFile
+import io.github.equusmap.net.AreaJob
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Region
 import java.io.IOException
@@ -68,5 +70,14 @@ class OfflineTest {
         val (across, along) = r.kilometers()
         assertEquals(73.8, across, 0.5)
         assertEquals(111.3, along, 0.1)
+    }
+
+    @Test fun `a server cannot choose where its files go`() {
+        val files = listOf("map.pmtiles", "roads.tar.gz", "places.tsv.gz").map { AreaFile(it, 1, "") }
+        assertTrue(AreaJob("ABC123", "ready", "", files).safe)
+        assertTrue(AreaJob("ABC123", "preparing", "").safe)
+        assertFalse(AreaJob("ABC123", "ready", "", files.drop(1)).safe)
+        assertFalse(AreaJob("../../files", "ready", "", files).safe)
+        assertFalse(AreaJob("ABC123", "ready", "", files.drop(1) + AreaFile("../data.json", 1, "")).safe)
     }
 }

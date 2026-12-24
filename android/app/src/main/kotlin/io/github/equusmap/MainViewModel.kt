@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 import org.maplibre.android.module.http.HttpRequestUtil
+import org.maplibre.android.offline.OfflineManager
 import uniffi.ferrostar.Route
 
 sealed interface Load<out T> {
@@ -233,7 +234,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // Connection
 
+    /** A code works once: a second request, from a double tap or a QR code read twice, would report it as already used. */
     fun connect(address: HttpUrl, code: String) = viewModelScope.launch {
+        if (state.value.connecting == Load.Loading) return@launch
         ui.update { it.copy(connecting = Load.Loading) }
         try {
             val visitor = ServerClient(address, null)
@@ -318,7 +321,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ui.value = UiState()
         download.cancel()
         viewModelScope.launch(Dispatchers.IO) { backend.areas.removeAll() }
-        store.update { AppData() }
+        // The pieces of the map already seen tell where someone looked.
+        OfflineManager.getInstance(getApplication()).resetDatabase(null)
+        store.erase()
         AppLanguage.choose(getApplication(), "")
         viewModelScope.launch { try { c?.revokeThisDevice() } catch (_: ServerException) { /* revoke from the server instead */ } }
     }
@@ -558,7 +563,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(uri: Uri) {
         val text = uri.toString()
-        parsePairLink(text)?.let { link -> ui.update { it.copy(pairLink = link) }; return }
+        parsePairLink(text)?.let { link -> if (client == null) ui.update { it.copy(pairLink = link) }; return }
         when (val link = parseGeo(text)) {
             is GeoLink.Spot -> if (link.label == null) longPress(link.point) else show(Panel.Spot(Place(link.label, "", link.point.lat, link.point.lon)))
             is GeoLink.Search -> { openSearch(SearchFor.EXPLORE); type(link.query) }
