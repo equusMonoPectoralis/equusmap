@@ -74,6 +74,7 @@ paths:
                   api_version: {type: integer}
                   services: {type: object, description: "map, search, routing and transit", additionalProperties: {enum: [ok, preparing, down, off, none]}}
                   features: {type: object, properties: {history: {type: boolean}}}
+                  places: {type: object, description: "Kinds of places shown until the phone chooses", properties: {map: {type: array, items: {type: string}}, drive: {type: array, items: {type: string}}}}
   /api/v1/pair:
     post:
       summary: Exchange a pairing code for a device token
@@ -163,13 +164,18 @@ paths:
       responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
   /api/v1/along:
     post:
-      summary: At most 10 places of one kind close to a route, in the order they are met. Each one has along_meters and detour_seconds
-      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [kind, costing, points], properties: {kind: {$ref: "#/components/schemas/Kind"}, costing: {enum: [auto, bicycle, pedestrian]}, lang: {type: string}, points: {type: array, minItems: 2, maxItems: 3000, items: {type: array, description: "[latitude, longitude]", items: {type: number}}}}}}}}
+      summary: At most 10 places (or limit, up to 30) of one kind close to a route, in the order they are met. Each one has along_meters and detour_seconds
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [kind, costing, points], properties: {kind: {$ref: "#/components/schemas/Kind"}, costing: {enum: [auto, bicycle, pedestrian]}, lang: {type: string}, limit: {type: integer, maximum: 30}, points: {type: array, minItems: 2, maxItems: 3000, items: {type: array, description: "[latitude, longitude]", items: {type: number}}}}}}}}
       responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
   /api/v1/route:
     post:
       summary: Compute a route (Valhalla request and answer; format=osrm is supported)
       requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/reach:
+    post:
+      summary: What can be reached from a point within some minutes, as GeoJSON polygons
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [lat, lon, costing, minutes], properties: {lat: {type: number}, lon: {type: number}, costing: {enum: [auto, bicycle, pedestrian]}, minutes: {type: integer, minimum: 1, maximum: 60}}}}}}
       responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
   /api/v1/transit:
     post:

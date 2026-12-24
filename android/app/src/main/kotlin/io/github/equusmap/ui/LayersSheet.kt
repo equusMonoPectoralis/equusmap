@@ -1,14 +1,19 @@
 package io.github.equusmap.ui
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -19,11 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,7 +46,7 @@ import io.github.equusmap.ui.theme.Space
 /** Colours and details of the map. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LayersSheet(data: AppData, update: ((AppData) -> AppData) -> Unit, onKinds: () -> Unit, onClose: () -> Unit) {
+fun LayersSheet(data: AppData, update: ((AppData) -> AppData) -> Unit, onKinds: () -> Unit, onMeasure: () -> Unit, onReach: () -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = Space.l)) {
             Text(
@@ -69,11 +74,22 @@ fun LayersSheet(data: AppData, update: ((AppData) -> AppData) -> Unit, onKinds: 
                     }
                 }
             }
-            Option(R.string.show_places, R.string.show_places_text, data.mapOptions.places) { on -> update { it.copy(mapOptions = it.mapOptions.copy(places = on)) } }
-            if (data.mapOptions.places) TextButton(onKinds, Modifier.padding(horizontal = Space.s)) {
-                AppIcon(R.drawable.ic_choose, Modifier.size(20.dp)); Text(stringResource(R.string.choose_kinds), Modifier.padding(start = Space.s))
+            Row(Modifier.padding(horizontal = Space.xl).padding(bottom = Space.s).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                Tool(R.drawable.ic_choose, Tones.teal, R.string.map_places, onKinds)
+                Tool(R.drawable.ic_measure, Tones.purple, R.string.measure, onMeasure)
+                Tool(R.drawable.ic_reach, Tones.blue, R.string.reach, onReach)
             }
+            Option(R.string.show_cycling, R.string.show_cycling_text, data.mapOptions.cycling) { on -> update { it.copy(mapOptions = it.mapOptions.copy(cycling = on)) } }
+            Option(R.string.show_names, R.string.show_names_text, data.mapOptions.names) { on -> update { it.copy(mapOptions = it.mapOptions.copy(names = on)) } }
             Option(R.string.show_3d, R.string.show_3d_text, data.mapOptions.buildings3d) { on -> update { it.copy(mapOptions = it.mapOptions.copy(buildings3d = on)) } }
         }
     }
 }
+
+@Composable
+private fun RowScope.Tool(@DrawableRes icon: Int, color: Color, @StringRes label: Int, onClick: () -> Unit) =
+    Surface(onClick, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(Space.s), Arrangement.spacedBy(Space.xs), Alignment.CenterHorizontally) {
+            Disc(icon, color); Text(stringResource(label), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        }
+    }

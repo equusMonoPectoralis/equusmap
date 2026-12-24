@@ -27,6 +27,7 @@ class EquusApp : Application() {
         super.onCreate()
         store = AppStore(this)
         backend = Backend(this, Areas(this))
+        backend.onKinds = { kinds -> if (store.data.value.serverKinds != kinds) store.update { it.copy(serverKinds = kinds) } }
         download = AreaDownload(this, backend)
         navigator = Navigator(this, store, backend)
         MapLibre.getInstance(this)

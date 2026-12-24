@@ -51,8 +51,6 @@
     <string name="settings">Iɣewwaren</string>
     <string name="locate">Sken-d adig-iw</string>
     <string name="layers">Tissiyin n tkarḍa</string>
-    <string name="show_places">Tiḥuna d yidgan</string>
-    <string name="show_places_text">Ismawen n yidgan mi ara tesmeɣreḍ</string>
     <string name="show_3d">Izadaɣen s 3D</string>
     <string name="show_3d_text">Knu takarḍa s sin iḍudan akken ad twaliḍ teɣzi-nsen</string>
     <string name="directions">Abrid</string>
@@ -306,7 +304,6 @@
     <string name="map_places">Idgan ɣef tkarḍa</string>
     <string name="map_places_text">Isensa, lisans, lbankat…</string>
     <string name="map_places_help">Fren ayen ara d-tesken tkarḍa mi ara tesmeɣreḍ.</string>
-    <string name="choose_kinds">Fren idgan</string>
     <string name="show_all">Sken kullec</string>
     <string name="show_none">Ffer kullec</string>
     <string name="search_stop">Fren aḥbas</string>
@@ -320,4 +317,18 @@
     <string name="nothing_along">Ulac ayen am wa ɣer tama n ubrid-ik.</string>
     <string name="searching_along">Anadi deg ubrid…</string>
     <string name="via_stop">Seg %1$s</string>
+    <string name="kind_rest">Amkan n usteɛfu</string>
+    <string name="kinds_map">Ɣef tkarḍa</string>
+    <string name="kinds_drive">Deg unehhar</string>
+    <string name="kinds_drive_help">Fren ayen ara d-tesken tkarḍa mi ara tnehreḍ.</string>
+    <string name="kinds_default">Amezwer</string>
+    <string name="measure">Sket</string>
+    <string name="measure_help">Sit takarḍa akken ad ternuḍ tineqqiḍin. Ameccaq d usrid.</string>
+    <string name="reach">Akud n ubrid</string>
+    <string name="reach_help">Sit takarḍa akken ad tebduḍ seg wadeg nniḍen.</string>
+    <string name="show_cycling">Iberdan n uvilu</string>
+    <string name="show_cycling_text">Iberdan i yilan i uvilu</string>
+    <string name="show_names">Ismawen</string>
+    <string name="show_names_text">Ismawen n yizenqan d temdinin</string>
+    <string name="undo">Sefsex aneggaru</string>
 </resources>

@@ -13,13 +13,16 @@ import com.stadiamaps.ferrostar.core.RouteDeviationHandler
 import com.stadiamaps.ferrostar.core.http.OkHttpClientProvider
 import com.stadiamaps.ferrostar.core.location.NavigationLocationProviding
 import com.stadiamaps.ferrostar.core.location.toAndroidLocation
-import io.github.equusmap.R
 import io.github.equusmap.AppLanguage
+import io.github.equusmap.R
 import io.github.equusmap.data.AppStore
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.PlaceKind
 import io.github.equusmap.data.TravelMode
 import io.github.equusmap.data.Trip
+import io.github.equusmap.map.Mark
 import io.github.equusmap.map.PhoneLocation
+import io.github.equusmap.map.STOP
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.net.durationSeconds
@@ -27,6 +30,7 @@ import io.github.equusmap.offline.Backend
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.Flow
@@ -65,7 +69,11 @@ data class Guidance(
     val arrived: Boolean = false,
     /** Places to go through that are still ahead. */
     val stops: List<Place> = emptyList(),
-)
+    /** Rest areas along the way, for the map. */
+    val rests: List<Place> = emptyList(),
+) {
+    val marks get() = rests.map { Mark(Point(it.lat, it.lon), PlaceKind.REST.image) } + stops.map { Mark(Point(it.lat, it.lon), STOP) }
+}
 
 /**
  * One navigation at a time. It belongs to the application, not to a screen, so
@@ -85,6 +93,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private var lastFix: Any? = null
     private var lastAttemptFailed = false
     private var startedAt = 0L
+    private var restJob: Job? = null
     private var meters = 0.0
 
     fun start(route: Route, destination: Place, mode: TravelMode, stops: List<Place> = emptyList()) {
@@ -111,6 +120,19 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         // Refused when the phone sleeps and only the car is on; the car then keeps the app alive.
         try { context.startForegroundService(Intent(context, NavigationService::class.java)) } catch (_: IllegalStateException) { }
         scope.launch { engine.state.collect { onState(engine, it) } }
+        findRests()
+    }
+
+    /** The map does not hold rest areas: the server looks along the route. Without it, there are none. */
+    private fun findRests() {
+        val g = guidance.value ?: return
+        if (g.mode != TravelMode.CAR || PlaceKind.REST !in store.data.value.kinds(driving = true)) return
+        restJob?.cancel()
+        restJob = scope.launch {
+            val found = try { backend.along(PlaceKind.REST, g.line, g.mode, AppLanguage.forServer(context), MOST_RESTS) } catch (_: ServerException) { return@launch }
+            // Those of the other side of the motorway are a long way round.
+            guidance.update { it?.copy(rests = found.filter { r -> r.detourSeconds < REST_DETOUR_SECONDS }.map { r -> r.place }) }
+        }
     }
 
     /** Remembers the trip only when the user asked for a history. */
@@ -208,6 +230,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
                 catcher.reset()
                 lastAttemptFailed = false
                 guidance.update { it?.copy(line = route.line(), status = RouteStatus.ON_ROUTE, computing = false) }
+                findRests()
             } catch (_: ServerException) {
                 monitor.onRerouteFailed()
                 lastAttemptFailed = true
@@ -238,7 +261,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
 
     private fun Route.line() = geometry.map { Point(it.lat, it.lng) }
 
-    private companion object { const val MIN_TRIP_METERS = 100.0; const val STOP_METERS = 35.0 }
+    private companion object { const val MIN_TRIP_METERS = 100.0; const val STOP_METERS = 35.0; const val MOST_RESTS = 30; const val REST_DETOUR_SECONDS = 300 }
 }
 
 private class GpsProvider(private val phone: PhoneLocation) : NavigationLocationProviding {

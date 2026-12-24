@@ -101,7 +101,7 @@ func TestEverythingButHealthNeedsAToken(t *testing.T) {
 		{"GET", "/api/v1/offline"}, {"POST", "/api/v1/offline"}, {"GET", "/api/v1/offline/x"}, {"DELETE", "/api/v1/offline/x"}, {"GET", "/api/v1/offline/x/map.pmtiles"},
 		{"GET", "/api/v1/devices"}, {"DELETE", "/api/v1/devices/x"}, {"POST", "/api/v1/favorites/sync"},
 		{"GET", "/api/v1/trips"}, {"PUT", "/api/v1/trips/x"}, {"DELETE", "/api/v1/trips"}, {"DELETE", "/api/v1/data"},
-		{"GET", "/api/v1/search?q=a"}, {"GET", "/api/v1/reverse?lat=1&lon=1"}, {"GET", "/api/v1/nearby?kind=fuel&lat=1&lon=1"}, {"POST", "/api/v1/along"}, {"POST", "/api/v1/route"}, {"POST", "/api/v1/transit"},
+		{"GET", "/api/v1/search?q=a"}, {"GET", "/api/v1/reverse?lat=1&lon=1"}, {"GET", "/api/v1/nearby?kind=fuel&lat=1&lon=1"}, {"POST", "/api/v1/along"}, {"POST", "/api/v1/route"}, {"POST", "/api/v1/reach"}, {"POST", "/api/v1/transit"},
 		{"GET", "/api/v1/region"}, {"GET", "/map/region.pmtiles"}, {"GET", "/map/styles/light.json"}, {"GET", "/map/fonts/a/0-255.pbf"},
 	} {
 		if w := e.do(c[0], c[1], "{}"); w.Code != 401 {

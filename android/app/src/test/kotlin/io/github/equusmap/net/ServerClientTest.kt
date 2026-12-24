@@ -140,15 +140,23 @@ class ServerClientTest {
 
     @Test fun `places along a route tell where they are and the time they add`() = runBlocking {
         server.enqueue(MockResponse(body = """{"features":[{"geometry":{"coordinates":[2.5,48.5]},"properties":{"name":"Fuel","city":"Town","along_meters":12000,"detour_seconds":90}}]}"""))
-        val found = client().along("fuel", listOf(Point(48.0, 2.0), Point(49.0, 3.0)), io.github.equusmap.data.TravelMode.CAR, "fr").single()
+        val found = client().along("fuel", listOf(Point(48.0, 2.0), Point(49.0, 3.0)), io.github.equusmap.data.TravelMode.CAR, "fr", 10).single()
         assertEquals("Fuel", found.place.name)
         assertEquals(12_000.0, found.meters, 0.0)
         assertEquals(90.0, found.detourSeconds, 0.0)
-        assertEquals("""{"kind":"fuel","costing":"auto","lang":"fr","points":[[48.0,2.0],[49.0,3.0]]}""", server.takeRequest().body?.utf8())
+        assertEquals("""{"kind":"fuel","costing":"auto","lang":"fr","limit":10,"points":[[48.0,2.0],[49.0,3.0]]}""", server.takeRequest().body?.utf8())
     }
 
     @Test fun `stops are asked in their order`() {
         val asked = routeRequest(listOf(Point(1.0, 2.0), Point(3.0, 4.0), Point(5.0, 6.0)), io.github.equusmap.data.TravelMode.CAR, "en", 0, 90.0)["locations"].toString()
         assertEquals("""[{"lat":1.0,"lon":2.0,"heading":90,"heading_tolerance":60},{"lat":3.0,"lon":4.0},{"lat":5.0,"lon":6.0}]""", asked)
+    }
+
+    @Test fun `a reachable area keeps its holes and its parts`() {
+        val ring = "[[2.0,48.0],[3.0,48.0],[3.0,49.0],[2.0,48.0]]"
+        val found = parsePolygons("""{"features":[{"geometry":{"type":"Polygon","coordinates":[$ring,$ring]}},{"geometry":{"type":"MultiPolygon","coordinates":[[$ring],[$ring]]}}]}""")
+        assertEquals(listOf(2, 1, 1), found.map { it.size })
+        assertEquals(Point(48.0, 2.0), found[0][0][0])
+        assertEquals(Problem.SERVER, assertThrows(ServerException::class.java) { parsePolygons("{}") }.problem)
     }
 }

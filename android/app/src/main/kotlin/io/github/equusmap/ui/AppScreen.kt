@@ -193,8 +193,8 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             var hidden by remember { mutableStateOf(0 to 0) }
             MapCanvas(
                 MapContent(
-                    style = style, dark = dark, options = if (g.mode == TravelMode.CAR) data.mapOptions.driving() else data.mapOptions, region = (state.region as? Load.Ready)?.value,
-                    pin = Point(g.destination.lat, g.destination.lon), marks = g.stops.map { Mark(Point(it.lat, it.lon), STOP) }, routes = listOf(g.line), location = g.location ?: position,
+                    style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(g.mode == TravelMode.CAR), region = (state.region as? Load.Ready)?.value,
+                    pin = Point(g.destination.lat, g.destination.lon), marks = g.marks, routes = listOf(g.line), location = g.location ?: position,
                     tracking = if (state.following) Tracking.DRIVING else Tracking.NONE, overview = overview,
                     top = WindowTop() + hidden.first, bottom = hidden.second, start = if (landscape) WindowSide(left = true) + with(density) { SidePanel.roundToPx() } else 0, end = WindowSide(left = false),
                 ),
@@ -217,7 +217,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
         state.picking?.let { picking ->
             var at by remember { mutableStateOf(model.mapCentre) }
             MapCanvas(
-                MapContent(style = style, dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value, openAt = model.mapCentre, lookAt = picking.start, location = position, compassTop = WindowTop() + with(density) { 80.dp.roundToPx() }),
+                MapContent(style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(false), region = (state.region as? Load.Ready)?.value, openAt = model.mapCentre, lookAt = picking.start, location = position, compassTop = WindowTop() + with(density) { 80.dp.roundToPx() }),
                 remember(model) {
                     object : MapEvents {
                         override fun onLongPress(at: Point) = Unit
@@ -238,10 +238,12 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                 directions?.stops.orEmpty().map { Mark(Point(it.lat, it.lon), STOP) }
         }
         val pin = (panel as? Panel.Spot)?.place ?: directions?.to
+        val reach = panel as? Panel.Reach
+        val zone = remember(reach?.area) { (reach?.area as? Load.Ready)?.value.orEmpty() }
         MapCanvas(
             MapContent(
-                style = style, dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
-                pin = pin?.let { Point(it.lat, it.lon) }, marks = marks, routes = lines, selected = directions?.selected ?: 0, legs = rides,
+                style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(false), region = (state.region as? Load.Ready)?.value,
+                pin = pin?.let { Point(it.lat, it.lon) } ?: reach?.from, measure = (panel as? Panel.Measure)?.points.orEmpty(), reach = zone, marks = marks, routes = lines, selected = directions?.selected ?: 0, legs = rides,
                 location = position, tracking = if (state.following) Tracking.NORTH else Tracking.NONE,
                 top = header, compassTop = header + with(density) { 60.dp.roundToPx() }, bottom = bottom, start = start, end = WindowSide(left = false),
             ),
@@ -250,6 +252,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                 val marked = { i: Int -> ((model.state.value.panel as? Panel.Directions)?.along?.places as? Load.Ready)?.value?.getOrNull(i)?.let { model.addStop(it.place) }; Unit }
                 object : MapEvents {
                     override fun onLongPress(at: Point) = model.longPress(at)
+                    override fun onTap(at: Point) = model.tap(at)
                     override fun onRouteTap(index: Int) = model.select(index)
                     override fun onMoved(centre: Point, zoom: Double) { model.mapCentre = centre; model.mapZoom = zoom; onCentre(centre) }
                     override fun onMark(index: Int) { marked(index) }
@@ -282,6 +285,8 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             when (panel) {
                 is Panel.Spot -> AppSheet("spot", wide, header, SheetHeight.SUMMARY, covered) { PlaceSheet(model, data, panel.place) }
                 is Panel.Directions -> AppSheet("route", wide, header, SheetHeight.HALF, covered) { RouteSheet(model, state, panel, ::locate, ::startNavigation) }
+                is Panel.Measure -> AppSheet("measure", wide, header, SheetHeight.SUMMARY, covered) { MeasureSheet(model, panel) }
+                is Panel.Reach -> AppSheet("reach", wide, header, SheetHeight.SUMMARY, covered) { ReachSheet(model, panel) }
                 Panel.None -> Unit
             }
         }
@@ -291,7 +296,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             Column(Modifier.onSizeChanged { header = it.height }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = Space.s)) {
                 Box(sides.padding(horizontal = Space.l).widthIn(max = if (wide && panel != Panel.None) 360.dp else 560.dp)) {
                     if (directions != null) RouteFields(model, directions) { model.show(Panel.None) }
-                    else SearchBar((panel as? Panel.Spot)?.place?.name, offline || state.region is Load.Failed, overall(model.services.collectAsStateWithLifecycle().value).let { it == Overall.DOWN || it == Overall.PARTLY_DOWN }, { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) }) { model.show(Panel.None) }
+                    else SearchBar(when (panel) { is Panel.Spot -> panel.place.name; is Panel.Measure -> stringResource(R.string.measure); is Panel.Reach -> stringResource(R.string.reach); else -> null }, offline || state.region is Load.Failed, overall(model.services.collectAsStateWithLifecycle().value).let { it == Overall.DOWN || it == Overall.PARTLY_DOWN }, { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) }) { model.show(Panel.None) }
                 }
             }
             Row(sides.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -320,7 +325,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
         if (state.search != null) SearchScreen(model, state, data, position != null)
     }
 
-    if (layers) LayersSheet(data, model::update, { layers = false; onPage(Page.KINDS) }) { layers = false }
+    if (layers) LayersSheet(data, model::update, { layers = false; onPage(Page.KINDS) }, { layers = false; model.show(Panel.Measure()) }, { layers = false; model.openReach() }) { layers = false }
     if (explainLocation) {
         AppDialog(
             R.drawable.ic_locate, Tones.blue, stringResource(R.string.location_title), { explainLocation = false }, stringResource(R.string.location_text),

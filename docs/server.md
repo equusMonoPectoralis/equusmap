@@ -54,6 +54,8 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 | `REGION` | First map of the server: a name from the list, such as `ile-de-france`, or `custom`. Empty: it is chosen in the app. The app can change it later; a new value here wins again |
 | `REGION_NAME`, `REGION_PBF_URL`, `REGION_ADDRESSES_URL`, `REGION_OUTLINE_URL` | For `custom`: name shown in the app, OpenStreetMap extract (.osm.pbf), [Photon dump](https://download1.graphhopper.com/public/) of the country (.jsonl.zst), Geofabrik outline (.poly) |
 | `SEARCH_LANGUAGES` | Languages of place names |
+| `MAP_PLACES` | Places drawn on the map until the phone chooses, separated by commas: `fuel`, `charging`, `parking`, `restaurant`, `cafe`, `bakery`, `supermarket`, `shop`, `hotel`, `atm`, `bank`, `pharmacy`, `hospital`, `toilets`, `transport`, `culture`, `other`, or `all`. Empty or missing: none |
+| `DRIVE_PLACES` | The same while driving, with `rest` for the rest areas along the route. Missing: `fuel,charging,parking,rest`. Empty: none |
 | `PREPARE_MEMORY`, `PHOTON_MEMORY`, `ROUTING_THREADS` | Memory and processors |
 | `SEARCH_ENABLED`, `ROUTING_ENABLED`, `TRANSIT_ENABLED` | `false` turns a service off. See [Services](#services) |
 | `TRANSIT_FEEDS` | Addresses of more timetables (GTFS, .zip), separated by spaces |

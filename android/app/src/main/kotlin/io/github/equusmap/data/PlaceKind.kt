@@ -7,16 +7,19 @@ import io.github.equusmap.offline.plain
 
 /**
  * Kinds of places: to look for around or along a route, and to show on the map or not.
- * [id] is the name for the server, null when it cannot be searched. [classes] and
+ * [id] is the name for the server, which can look for it when [searchable]. [classes] and
  * [subclasses] are those of the OpenMapTiles map. [words] are what people type, in
  * lower case and without accents.
  */
 enum class PlaceKind(
-    val id: String?, @DrawableRes val icon: Int, @StringRes val label: Int, val color: Long,
+    val id: String, @DrawableRes val icon: Int, @StringRes val label: Int, val color: Long,
     val classes: List<String>, val subclasses: List<String> = emptyList(), val words: List<String> = emptyList(),
+    val searchable: Boolean = true,
 ) {
     FUEL("fuel", R.drawable.ic_fuel, R.string.kind_fuel, 0xFFB86E00, listOf("fuel"), words = listOf("station service", "station essence", "essence", "carburant", "gasoil", "pompe a essence", "fuel", "gas station", "petrol station", "petrol", "gas")),
     CHARGING("charging", R.drawable.ic_charging, R.string.kind_charging, 0xFF2B8A4B, emptyList(), listOf("charging_station"), listOf("borne de recharge", "borne electrique", "recharge", "recharge electrique", "borne", "charge", "charging station", "ev charging", "charger")),
+    /** Not in the map: the server finds them along the route. */
+    REST("rest", R.drawable.ic_rest, R.string.kind_rest, 0xFF3E7D32, emptyList(), words = listOf("aire de repos", "aire de service", "aire d autoroute", "aire", "rest area", "rest stop", "service area", "motorway services")),
     RESTAURANT("restaurant", R.drawable.ic_restaurant, R.string.kind_restaurant, 0xFFB5521B, listOf("restaurant", "fast_food"), words = listOf("restaurant", "resto", "manger", "fast food", "restauration rapide", "food")),
     CAFE("cafe", R.drawable.ic_cafe, R.string.kind_cafe, 0xFF8A5A3C, listOf("cafe", "bar", "beer", "ice_cream"), words = listOf("cafe", "bar", "salon de the", "coffee", "coffee shop", "pub")),
     BAKERY("bakery", R.drawable.ic_bakery, R.string.kind_bakery, 0xFF9A6A00, listOf("bakery"), words = listOf("boulangerie", "patisserie", "pain", "bakery")),
@@ -29,28 +32,29 @@ enum class PlaceKind(
     PARKING("parking", R.drawable.ic_parking, R.string.kind_parking, 0xFF2F6FDE, listOf("parking", "bicycle_parking", "motorcycle_parking"), words = listOf("parking", "stationnement", "se garer", "car park", "parking lot")),
     TOILETS("toilets", R.drawable.ic_toilets, R.string.kind_toilets, 0xFF6B7470, listOf("toilets"), words = listOf("toilette", "wc", "toilettes publiques", "toilet", "restroom", "public toilet")),
     SHOP(
-        null, R.drawable.ic_shop, R.string.kind_shop, 0xFF2F6FDE,
-        listOf("shop", "clothing_store", "butcher", "hairdresser", "laundry", "alcohol_shop", "car", "bicycle", "music", "post"),
+        "shop", R.drawable.ic_shop, R.string.kind_shop, 0xFF2F6FDE,
+        listOf("shop", "clothing_store", "butcher", "hairdresser", "laundry", "alcohol_shop", "car", "bicycle", "music", "post"), searchable = false,
     ),
-    TRANSPORT(null, R.drawable.ic_bus, R.string.kind_transport, 0xFF47606E, listOf("bus", "railway", "entrance", "aerialway", "ferry_terminal", "harbor", "bicycle_rental")),
+    TRANSPORT("transport", R.drawable.ic_bus, R.string.kind_transport, 0xFF47606E, listOf("bus", "railway", "entrance", "aerialway", "ferry_terminal", "harbor", "bicycle_rental"), searchable = false),
     CULTURE(
-        null, R.drawable.ic_culture, R.string.kind_culture, 0xFF7A52C7,
+        "culture", R.drawable.ic_culture, R.string.kind_culture, 0xFF7A52C7,
         listOf(
             "museum", "art_gallery", "attraction", "castle", "theatre", "cinema", "library", "stadium", "sports_centre", "park", "zoo", "campsite", "monument",
             "swimming", "swimming_pool", "pitch", "playground", "garden", "golf", "aquarium", "picnic_site", "climbing", "ice_rink",
         ),
+        searchable = false,
     ),
-    OTHER(null, R.drawable.ic_place, R.string.kind_other, 0xFF6B7470, emptyList());
+    OTHER("other", R.drawable.ic_place, R.string.kind_other, 0xFF6B7470, emptyList(), searchable = false);
 
     /** Name of its drawing on the map. */
     val image get() = "kind-$name"
 
     companion object {
-        val searchable = entries.filter { it.id != null }
+        val searchable = entries.filter { it.searchable }
 
         /** Worth stopping for during a trip. */
-        val onTheWay = listOf(FUEL, CHARGING, RESTAURANT, CAFE, BAKERY, SUPERMARKET, HOTEL, TOILETS, ATM, PHARMACY, PARKING)
-        val forDrivers = listOf(FUEL, CHARGING, PARKING, HOSPITAL)
+        val onTheWay = listOf(FUEL, CHARGING, REST, RESTAURANT, CAFE, BAKERY, SUPERMARKET, HOTEL, TOILETS, ATM, PHARMACY, PARKING)
+        val onMap = entries - REST
         private val around = Regex(" (a proximite|a cote|a cote de moi|pres de moi|pres d ici|proche|la plus proche|le plus proche|les plus proches|autour de moi|near me|nearby|around me)$")
 
         /** The kind meant by [text], when it is nothing but that: "Hotels near me", not "Hôtel de ville". [label] gives the name in the language of the app. */

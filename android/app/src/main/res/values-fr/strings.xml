@@ -51,8 +51,6 @@
     <string name="settings">Réglages</string>
     <string name="locate">Montrer ma position</string>
     <string name="layers">Affichage de la carte</string>
-    <string name="show_places">Commerces et lieux</string>
-    <string name="show_places_text">Noms des lieux quand vous zoomez</string>
     <string name="show_3d">Bâtiments en 3D</string>
     <string name="show_3d_text">Inclinez la carte avec deux doigts pour voir leur hauteur</string>
     <string name="directions">Itinéraire</string>
@@ -309,7 +307,6 @@
     <string name="map_places">Lieux sur la carte</string>
     <string name="map_places_text">Hôtels, stations-service, banques…</string>
     <string name="map_places_help">Choisissez ce que la carte montre quand vous zoomez.</string>
-    <string name="choose_kinds">Choisir les lieux</string>
     <string name="show_all">Tout afficher</string>
     <string name="show_none">Tout masquer</string>
     <string name="search_stop">Choisir une étape</string>
@@ -323,4 +320,18 @@
     <string name="nothing_along">Rien de ce genre près de votre trajet.</string>
     <string name="searching_along">Recherche le long du trajet…</string>
     <string name="via_stop">Via %1$s</string>
+    <string name="kind_rest">Aire de repos</string>
+    <string name="kinds_map">Sur la carte</string>
+    <string name="kinds_drive">En conduite</string>
+    <string name="kinds_drive_help">Choisissez ce que la carte montre pendant le guidage en voiture.</string>
+    <string name="kinds_default">Par défaut</string>
+    <string name="measure">Mesurer</string>
+    <string name="measure_help">Touchez la carte pour ajouter des points. La distance est à vol d\'oiseau.</string>
+    <string name="reach">Temps de trajet</string>
+    <string name="reach_help">Sans compter le trafic. Touchez la carte pour partir d\'ailleurs.</string>
+    <string name="show_cycling">Pistes cyclables</string>
+    <string name="show_cycling_text">Pistes et chemins réservés ou indiqués pour les vélos</string>
+    <string name="show_names">Libellés</string>
+    <string name="show_names_text">Noms des rues, des villes et numéros</string>
+    <string name="undo">Annuler le dernier</string>
 </resources>

@@ -7,13 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/equusMonoPectoralis/equusmap/server/internal/store"
 )
@@ -33,6 +36,32 @@ var kinds = map[string][]string{
 	"hospital":    {"amenity:hospital", "amenity:clinic"},
 	"parking":     {"amenity:parking"},
 	"toilets":     {"amenity:toilets"},
+	"rest":        {"highway:rest_area", "highway:services"},
+}
+
+// notSearched are the other groups of places drawn on the map.
+var notSearched = []string{"shop", "transport", "culture", "other"}
+
+// Shown tells which places the app shows until its user chooses: around, and at the wheel.
+type Shown struct {
+	Map   []string `json:"map"`
+	Drive []string `json:"drive"`
+}
+
+// ParseKinds reads a list of kinds separated by commas. What it does not know is returned apart.
+func ParseKinds(list string) (known, unknown []string) {
+	known = []string{}
+	for _, name := range strings.FieldsFunc(strings.ToLower(list), func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+		if _, ok := kinds[name]; name == "all" {
+			known = append(append(known, slices.Sorted(maps.Keys(kinds))...), notSearched...)
+		} else if ok || slices.Contains(notSearched, name) {
+			known = append(known, name)
+		} else {
+			unknown = append(unknown, name)
+		}
+	}
+	slices.Sort(known)
+	return slices.Compact(known), unknown
 }
 
 // feature is one place as Photon writes it; what is not read here is passed on.

@@ -1,6 +1,7 @@
 package io.github.equusmap.net
 
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.ShownKinds
 import io.github.equusmap.data.TravelMode
 import io.github.equusmap.data.Trip
 import java.io.File
@@ -25,6 +26,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonArray
@@ -60,6 +62,7 @@ data class Health(
     val services: Map<String, String> = emptyMap(),
     val features: Map<String, Boolean> = emptyMap(),
     @SerialName("map_version") val mapVersion: String = "",
+    val places: ShownKinds = ShownKinds(),
 )
 
 @Serializable
@@ -184,11 +187,11 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
     )
 
     /** Places of one kind close to a route, in the order they are met. */
-    suspend fun along(kind: String, line: List<Point>, mode: TravelMode, language: String): List<AlongPlace> = parseAlong(
+    suspend fun along(kind: String, line: List<Point>, mode: TravelMode, language: String, limit: Int): List<AlongPlace> = parseAlong(
         post(
             "api/v1/along",
             buildJsonObject {
-                put("kind", kind); put("costing", mode.costing); put("lang", language)
+                put("kind", kind); put("costing", mode.costing); put("lang", language); put("limit", limit)
                 putJsonArray("points") { for (p in line) addJsonArray { add(p.lat); add(p.lon) } }
             }.toString(),
         ),
@@ -196,6 +199,10 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
 
     /** Raw OSRM answer of the routing engine. */
     suspend fun route(body: JsonObject): String = post("api/v1/route", body.toString())
+
+    /** Polygons, each made of rings: the first is the outside, the others are holes. */
+    suspend fun reach(from: Point, mode: TravelMode, minutes: Int): List<List<List<Point>>> =
+        parsePolygons(post("api/v1/reach", buildJsonObject { put("lat", from.lat); put("lon", from.lon); put("costing", mode.costing); put("minutes", minutes) }.toString()))
 
     suspend fun journeys(body: JsonObject): Journeys = decode(post("api/v1/transit", body.toString()))
 
@@ -372,6 +379,25 @@ private class StorageException(cause: IOException?) : IOException(cause)
 
 /** Reads the GeoJSON answer of Photon. */
 fun parsePlaces(text: String): List<Place> = parseFeatures(text).map { it.first }.distinctBy { it.name to it.detail }
+
+fun parsePolygons(text: String): List<List<List<Point>>> = try {
+    fun polygon(rings: JsonArray) = rings.map { ring -> ring.jsonArray.map { p -> Point(p.jsonArray[1].jsonPrimitive.double, p.jsonArray[0].jsonPrimitive.double) } }
+    AppJson.parseToJsonElement(text).jsonObject.getValue("features").jsonArray.flatMap { feature ->
+        val geometry = feature.jsonObject.getValue("geometry").jsonObject
+        val coordinates = geometry.getValue("coordinates").jsonArray
+        when (geometry["type"]?.jsonPrimitive?.content) {
+            "Polygon" -> listOf(polygon(coordinates))
+            "MultiPolygon" -> coordinates.map { polygon(it.jsonArray) }
+            else -> emptyList()
+        }
+    }
+} catch (e: IllegalArgumentException) {
+    throw ServerException(Problem.SERVER, e)
+} catch (e: NoSuchElementException) {
+    throw ServerException(Problem.SERVER, e)
+} catch (e: IndexOutOfBoundsException) {
+    throw ServerException(Problem.SERVER, e)
+}
 
 /** A place close to a route: where it is met, and the time it adds. */
 data class AlongPlace(val place: Place, val meters: Double, val detourSeconds: Double)

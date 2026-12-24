@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import io.github.equusmap.data.Place
 import io.github.equusmap.data.PlaceKind
+import io.github.equusmap.data.ShownKinds
 import io.github.equusmap.data.TravelMode
 import io.github.equusmap.navigation.thin
 import io.github.equusmap.net.AlongPlace
@@ -56,6 +57,9 @@ class Backend(context: Context, val areas: Areas) {
     val services: StateFlow<Map<String, String>> = states.asStateFlow()
     private var probe: Job? = null
 
+    /** Told the places that the server proposes to show. */
+    var onKinds: (ShownKinds) -> Unit = {}
+
     var client: ServerClient? = null
         set(value) {
             field = value
@@ -106,6 +110,7 @@ class Backend(context: Context, val areas: Areas) {
         try {
             val health = c.quick.health()
             states.value = health.services
+            onKinds(health.places)
             if (health.mapVersion.isNotEmpty() && health.mapVersion != version.value) {
                 kept.edit().putString("version", health.mapVersion).apply()
                 c.mapVersion = health.mapVersion
@@ -144,10 +149,13 @@ class Backend(context: Context, val areas: Areas) {
         answer(areas.covering(at)?.let { { areas.places(it).nearest(at) } }) { it.reverse(at.lat, at.lon, language) }
 
     /** Only from the server: the list kept on the phone does not tell what a place is. */
-    suspend fun nearby(kind: PlaceKind, at: Point, language: String): List<Place> = answer(null) { it.nearby(checkNotNull(kind.id), at, language) }
+    suspend fun nearby(kind: PlaceKind, at: Point, language: String): List<Place> = answer(null) { it.nearby(kind.id, at, language) }
 
-    suspend fun along(kind: PlaceKind, line: List<Point>, mode: TravelMode, language: String): List<AlongPlace> =
-        answer(null) { it.along(checkNotNull(kind.id), thin(line), mode, language) }
+    suspend fun along(kind: PlaceKind, line: List<Point>, mode: TravelMode, language: String, limit: Int = 10): List<AlongPlace> =
+        answer(null) { it.along(kind.id, thin(line), mode, language, limit) }
+
+    /** Only from the server: the engine of the phone only computes routes. */
+    suspend fun reach(from: Point, mode: TravelMode, minutes: Int) = answer(null) { it.reach(from, mode, minutes) }
 
     /** [points] are the start, the stops and the end. */
     suspend fun routes(points: List<Point>, mode: TravelMode, language: String, alternatives: Int = 2, heading: Double? = null): List<Route> =

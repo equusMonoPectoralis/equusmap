@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -106,4 +107,17 @@ func TestAlongTellsWhereAndHowLong(t *testing.T) {
 		e.want(e.do("POST", "/api/v1/along", bad), 400)
 	}
 	e.want(e.do("GET", "/api/v1/nearby?kind=x&lat=1&lon=1", ""), 400)
+}
+
+func TestParseKinds(t *testing.T) {
+	known, unknown := ParseKinds(" Fuel, rest;x shop,fuel")
+	if !slices.Equal(known, []string{"fuel", "shop"}) || !slices.Equal(unknown, []string{"rest;x"}) {
+		t.Errorf("known %v, unknown %v", known, unknown)
+	}
+	if none, _ := ParseKinds(""); none == nil || len(none) != 0 {
+		t.Error("an empty list must be an empty JSON list")
+	}
+	if all, _ := ParseKinds("all"); len(all) != len(kinds)+len(notSearched) {
+		t.Error("all is not all")
+	}
 }

@@ -56,8 +56,6 @@
     <string name="settings">Settings</string>
     <string name="locate">Show my position</string>
     <string name="layers">Map layers</string>
-    <string name="show_places">Shops and places</string>
-    <string name="show_places_text">Names of places when you zoom in</string>
     <string name="show_3d">Buildings in 3D</string>
     <string name="show_3d_text">Tilt the map with two fingers to see their height</string>
     <string name="directions">Directions</string>
@@ -316,7 +314,6 @@
     <string name="map_places">Places on the map</string>
     <string name="map_places_text">Hotels, fuel, banks…</string>
     <string name="map_places_help">Choose what the map shows when you zoom in.</string>
-    <string name="choose_kinds">Choose the places</string>
     <string name="show_all">Show all</string>
     <string name="show_none">Hide all</string>
     <string name="search_stop">Choose a stop</string>
@@ -330,4 +327,18 @@
     <string name="nothing_along">Nothing of this kind close to your route.</string>
     <string name="searching_along">Looking along the route…</string>
     <string name="via_stop">Via %1$s</string>
+    <string name="kind_rest">Rest area</string>
+    <string name="kinds_map">On the map</string>
+    <string name="kinds_drive">While driving</string>
+    <string name="kinds_drive_help">Choose what the map shows during guidance by car.</string>
+    <string name="kinds_default">Default</string>
+    <string name="measure">Measure</string>
+    <string name="measure_help">Touch the map to add points. The distance is in a straight line.</string>
+    <string name="reach">Travel time</string>
+    <string name="reach_help">Without traffic. Touch the map to start elsewhere.</string>
+    <string name="show_cycling">Cycle paths</string>
+    <string name="show_cycling_text">Cycleways and paths signed for bicycles</string>
+    <string name="show_names">Names</string>
+    <string name="show_names_text">Names of streets, towns and house numbers</string>
+    <string name="undo">Undo</string>
 </resources>

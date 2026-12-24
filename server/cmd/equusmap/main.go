@@ -246,6 +246,7 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	shown := api.Shown{Map: places(log, "MAP_PLACES", ""), Drive: places(log, "DRIVE_PLACES", "fuel,charging,parking,rest")}
 	return withStore(func(db *store.Store) error {
 		srv := &http.Server{
 			Addr: env("LISTEN", ":8080"),
@@ -258,6 +259,7 @@ func serve(ctx context.Context) error {
 				RoutingOff:     !enabled("ROUTING_ENABLED"),
 				TransitOff:     !enabled("TRANSIT_ENABLED"),
 				Region:         os.Getenv("REGION"),
+				Shown:          shown,
 				HistoryEnabled: env("HISTORY_ENABLED", "false") == "true",
 			}, db, log),
 			ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute,
@@ -274,6 +276,19 @@ func serve(ctx context.Context) error {
 			return srv.Shutdown(end)
 		}
 	})
+}
+
+// places reads a list of kinds of places. An empty line in .env means none; without the line, def is used.
+func places(log *slog.Logger, key, def string) []string {
+	list, set := os.LookupEnv(key)
+	if !set {
+		list = def
+	}
+	known, unknown := api.ParseKinds(list)
+	if len(unknown) > 0 {
+		log.Warn("unknown places ignored", "setting", key, "names", unknown)
+	}
+	return known
 }
 
 func checkPublicURL(v string) (string, error) {

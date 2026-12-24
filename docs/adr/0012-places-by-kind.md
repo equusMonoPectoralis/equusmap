@@ -13,6 +13,9 @@ Status: accepted, 2026-12-24
 - **Stops** are locations of the Valhalla request. A stop is done within 35 m of it, or once past it.
 - **`REGION` is the first map only.** A choice made in the app replaces it; a new value of `REGION` wins again.
 
+- **What the map shows.** Nothing by default, and four kinds while driving. The server proposes two lists from `.env`, in the answer of `/health`; a choice made on the phone wins.
+- **Rest areas** are not in the OpenMapTiles map. The app asks the server for those along the route, and leaves out the ones more than 5 minutes away, which are on the other side of the motorway.
+
 ## Consequences
 
 On the Paris region: 10 to 40 ms for places nearby, 0.2 to 0.35 s along 70 km. Valhalla keeps about 230 MB per thread once used. A place without name or address may be missing. Without the server, these searches do not work yet.

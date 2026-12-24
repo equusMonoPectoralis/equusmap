@@ -59,6 +59,9 @@ Not verified: a real phone away from home, a country the size of France, memory 
 | T18 | Places on the map | Drawings, choice of the kinds, fewer at the wheel | Unit tests; emulator, light and dark | feature/release-and-look | done |
 | T19 | Search along the route while driving | From the guidance screen and in the car | | | to do |
 | T20 | Kinds without the server | The list of places kept on the phone must hold the kind | | | to do |
+| T21 | Two lists of places | `MAP_PLACES` and `DRIVE_PLACES`, changed in the app; rest areas along the route | Unit tests; emulator, motorway drive | feature/release-and-look | done |
+| T22 | Map tools | Cycle paths, names on or off, measure, reachable area | Unit tests; smoke test; emulator, light and dark | feature/release-and-look | done |
+| T23 | Lines of public transport on the map | Colours and numbers; `route_shapes` of MOTIS draws them along the rails, tried on Paris: 5 s more | | | later |
 | T4 | Languages | Choice in the app; French and Kabyle complete; Kabyle to be read again by a speaker | Android 10 and 16 emulators; every text present in French | feature/services-and-languages | done |
 | T9 | Services | On or off in `.env`, state of each one in the app, breakdown isolated | Install test with a service stopped and all turned off; emulator | feature/services-and-languages | done |
 | T10 | Look | Dock, directions, day and time | Light, dark, large font | feature/services-and-languages | done |

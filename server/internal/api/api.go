@@ -34,6 +34,7 @@ type Config struct {
 	HistoryEnabled                                                                        bool
 	SearchOff, RoutingOff, TransitOff                                                     bool   // not wanted on this server
 	Region                                                                                string // first map, from REGION
+	Shown                                                                                 Shown  // places shown by default
 }
 
 type server struct {
@@ -66,6 +67,7 @@ func New(cfg Config, db *store.Store, log *slog.Logger) http.Handler {
 		"GET /api/v1/nearby":                      s.nearby,
 		"POST /api/v1/along":                      s.along,
 		"POST /api/v1/route":                      s.route,
+		"POST /api/v1/reach":                      s.reach,
 		"POST /api/v1/transit":                    s.transit,
 		"GET /api/v1/region":                      s.region,
 		"GET /api/v1/setup":                       s.setupState,

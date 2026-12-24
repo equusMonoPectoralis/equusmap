@@ -29,14 +29,11 @@ data class Trip(val id: String, val startedAt: Long, val endedAt: Long, val dest
 
 /** What the map shows besides roads and names. */
 @Serializable
-data class MapOptions(
-    val places: Boolean = true, val buildings3d: Boolean = false,
-    /** Names of the [PlaceKind]s that the map leaves out. */
-    val hidden: Set<String> = emptySet(),
-) {
-    /** At the wheel, only what a driver may need. */
-    fun driving() = copy(hidden = hidden + PlaceKind.entries.filter { it !in PlaceKind.forDrivers }.map { it.name })
-}
+data class MapOptions(val buildings3d: Boolean = false, val cycling: Boolean = false, val names: Boolean = true)
+
+/** Ids of the [PlaceKind]s to show on the map, and while driving. Those of the .env file of the server until the user chooses. */
+@Serializable
+data class ShownKinds(val map: List<String> = emptyList(), val drive: List<String> = listOf("fuel", "charging", "parking", "rest"))
 
 /** [costing] is the name for the routing engine; empty for public transport, which has its own. */
 enum class TravelMode(val costing: String) { CAR("auto"), BIKE("bicycle"), WALK("pedestrian"), TRANSIT("") }
@@ -51,6 +48,11 @@ data class AppData(
     val sealedToken: String? = null,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val mapOptions: MapOptions = MapOptions(),
+    /** What the server proposes. */
+    val serverKinds: ShownKinds = ShownKinds(),
+    /** What the user chose instead; null for what the server proposes. */
+    val mapKinds: Set<String>? = null,
+    val driveKinds: Set<String>? = null,
     /** Last way of travelling chosen. */
     val travelMode: TravelMode = TravelMode.CAR,
     val keepRecents: Boolean = true,
@@ -63,6 +65,11 @@ data class AppData(
     val trips: List<Trip> = emptyList(),
     val muted: Boolean = false,
 ) {
+    fun kinds(driving: Boolean): Set<PlaceKind> {
+        val ids = if (driving) driveKinds ?: serverKinds.drive else mapKinds ?: serverKinds.map
+        return PlaceKind.entries.filter { it.id in ids && (driving || it in PlaceKind.onMap) }.toSet()
+    }
+
     val visibleFavorites get() = favorites.filter { !it.deleted }
 
     fun withRecent(place: Place): AppData =

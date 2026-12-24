@@ -76,6 +76,8 @@ data class MapContent(
     val dark: Boolean,
     val region: Region?,
     val options: MapOptions = MapOptions(),
+    /** Places to show. */
+    val kinds: Set<PlaceKind> = emptySet(),
     /** Where the map opens; the whole region otherwise. */
     val openAt: Point? = null,
     /** Always seen from above, north up. */
@@ -90,6 +92,10 @@ data class MapContent(
     val routes: List<List<Point>> = emptyList(),
     val selected: Int = 0,
     val legs: List<MapLeg> = emptyList(),
+    /** Points joined by straight lines. */
+    val measure: List<Point> = emptyList(),
+    /** Polygons with their holes, shown whole once. */
+    val reach: List<List<List<Point>>> = emptyList(),
     val location: Location? = null,
     val tracking: Tracking = Tracking.NONE,
     /** Each new value shows the whole route once. */
@@ -194,13 +200,28 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         restored = true
     }
     val ready = style ?: return
-    LaunchedEffect(ready, content.options) {
+    LaunchedEffect(ready, content.options, content.kinds) {
         // An older server may not know these layers.
         fun show(layer: String, on: Boolean) { ready.getLayer(layer)?.setProperties(P.visibility(if (on) Property.VISIBLE else Property.NONE)) }
-        show("poi", content.options.places)
-        ready.getLayerAs<SymbolLayer>("poi")?.let { choosePlaces(it, content.options.hidden) }
+        show("poi", content.kinds.isNotEmpty())
+        ready.getLayerAs<SymbolLayer>("poi")?.let { choosePlaces(it, content.kinds) }
         show("building", !content.options.buildings3d || ready.getLayer("building-3d") == null)
         show("building-3d", content.options.buildings3d)
+        show(CYCLING, content.options.cycling)
+        // The places have their own list.
+        for (layer in ready.layers) if (layer is SymbolLayer && layer.id != "poi" && layer.sourceLayer.isNotEmpty()) show(layer.id, content.options.names)
+    }
+    LaunchedEffect(ready, content.measure) {
+        val line = if (content.measure.size > 1) listOf(Feature.fromGeometry(LineString.fromLngLats(content.measure.map { it.geo() }))) else emptyList()
+        ready.getSourceAs<GeoJsonSource>(MEASURE)?.setGeoJson(FeatureCollection.fromFeatures(line + content.measure.map { Feature.fromGeometry(it.geo()) }))
+    }
+    LaunchedEffect(ready, content.reach, content.top, content.bottom, content.start) {
+        ready.getSourceAs<GeoJsonSource>(REACH)?.setGeoJson(FeatureCollection.fromFeatures(content.reach.map { rings -> Feature.fromGeometry(Polygon.fromLngLats(rings.map { ring -> ring.map { it.geo() } })) }))
+        val all = content.reach.flatten().flatten()
+        if (all.size > 2) {
+            val margin = (24 * res.displayMetrics.density).toInt()
+            m.animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(all.map { LatLng(it.lat, it.lon) }).build(), content.start + margin, content.top + margin, content.end + margin, content.bottom + margin))
+        }
     }
     LaunchedEffect(ready, content.shape, content.top, content.bottom) {
         val rings = content.shape.map { ring -> ring.map { it.geo() } }
@@ -219,12 +240,13 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         content.lookAt?.let { m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.lat, it.lon), 17.5)) }
     }
     val finish = content.routes.isNotEmpty() || content.legs.isNotEmpty()
+    val still = finish || content.reach.isNotEmpty()
     LaunchedEffect(ready, content.pin, finish, content.top, content.bottom, content.start) {
         ready.getSourceAs<GeoJsonSource>(PIN)?.setGeoJson(
             FeatureCollection.fromFeatures(listOfNotNull(content.pin?.let { Feature.fromGeometry(it.geo()).apply { addStringProperty("icon", if (finish) FINISH else PIN) } })),
         )
         val pin = content.pin
-        if (pin != null && !finish) {
+        if (pin != null && !still) {
             m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pin.lat, pin.lon), maxOf(m.cameraPosition.zoom, 15.0)))
         }
     }
@@ -353,6 +375,9 @@ private const val MARKS = "app-marks"
 const val STOP = "app-stop"
 private const val SHAPE = "app-shape"
 private const val FINISH = "app-finish"
+private const val MEASURE = "app-measure"
+private const val REACH = "app-reach"
+private const val CYCLING = "app-cycling"
 
 private fun Point.geo() = org.maplibre.geojson.Point.fromLngLat(lon, lat)
 
@@ -396,9 +421,22 @@ private fun prepare(res: Resources, style: Style, dark: Boolean) {
     val ride = LineLayer(LEGS, LEGS).withFilter(kind("ride")).withProperties(P.lineColor(color), width(0f), *round)
     val stops = CircleLayer("$LEGS-stops", LEGS).withFilter(kind("stop"))
         .withProperties(P.circleColor("#FFFFFF"), P.circleRadius(5f), P.circleStrokeColor(color), P.circleStrokeWidth(3f))
-    for (layer in listOf(outline, line, walk, edge, ride, stops)) if (firstLabel != null) style.addLayerBelow(layer, firstLabel) else style.addLayer(layer)
+    style.addSource(GeoJsonSource(REACH))
+    style.addSource(GeoJsonSource(MEASURE))
+    val zone = FillLayer(REACH, REACH).withProperties(P.fillColor(RouteColors.selected(dark)), P.fillOpacity(0.22f))
+    val zoneEdge = LineLayer("$REACH-line", REACH).withProperties(P.lineColor(RouteColors.selected(dark)), P.lineWidth(2.5f))
+    // Cycleways and ways signed for bicycles, from the map itself.
+    val cycling = LineLayer(CYCLING, "map").withSourceLayer("transportation").withFilter(Expression.raw(CYCLEWAYS))
+        .withProperties(P.lineColor(if (dark) "#5FD38A" else "#1E8E4A"), P.lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(11, 1f), Expression.stop(15, 2.5f), Expression.stop(18, 6f))), *round, P.visibility(Property.NONE))
+    val under = listOfNotNull(cycling.takeIf { style.getSource("map") != null }, zone, zoneEdge)
+    for (layer in under + listOf(outline, line, walk, edge, ride, stops)) if (firstLabel != null) style.addLayerBelow(layer, firstLabel) else style.addLayer(layer)
     style.addImage(PIN, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_pin, null)))
     style.addImage(FINISH, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_finish, null)))
+    style.addLayer(LineLayer(MEASURE, MEASURE).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("LineString"))).withProperties(P.lineColor(RouteColors.selected(dark)), P.lineWidth(4f), *round))
+    style.addLayer(
+        CircleLayer("$MEASURE-points", MEASURE).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point")))
+            .withProperties(P.circleColor("#FFFFFF"), P.circleRadius(6f), P.circleStrokeColor(RouteColors.selected(dark)), P.circleStrokeWidth(3f)),
+    )
     style.addLayer(SymbolLayer(MARKS, MARKS).withProperties(P.iconImage(Expression.get("image")), P.iconAllowOverlap(true), P.iconIgnorePlacement(true)))
     style.addLayer(
         SymbolLayer(PIN, PIN).withProperties(
@@ -406,6 +444,8 @@ private fun prepare(res: Resources, style: Style, dark: Boolean) {
         ),
     )
 }
+
+private const val CYCLEWAYS = """["any",["==",["get","subclass"],"cycleway"],["==",["get","bicycle"],"designated"]]"""
 
 private const val STOP_COLOR = 0xFFB86E00.toInt()
 
@@ -424,8 +464,8 @@ private fun badge(res: Resources, @DrawableRes icon: Int, color: Int): Bitmap {
 }
 
 /** The places of the map: only the kinds that are wanted, each with its drawing. */
-private fun choosePlaces(layer: SymbolLayer, hidden: Set<String>) {
-    layer.setFilter(Expression.raw(placeFilter(hidden)))
+private fun choosePlaces(layer: SymbolLayer, kinds: Set<PlaceKind>) {
+    layer.setFilter(Expression.raw(placeFilter(kinds)))
     layer.minZoom = 15f
     layer.setProperties(
         P.iconImage(Expression.raw("""["concat","kind-",$KIND_OF]""")), P.iconSize(0.72f), P.textOptional(true),
@@ -444,8 +484,8 @@ private val KIND_OF = match("subclass", PlaceKind::subclasses, match("class", Pl
 /** Useful even without a name. */
 private val NAMELESS = listOf(PlaceKind.FUEL, PlaceKind.CHARGING, PlaceKind.ATM, PlaceKind.TOILETS, PlaceKind.PHARMACY)
 
-fun placeFilter(hidden: Set<String>): String {
-    val shown = words(PlaceKind.entries.map { it.name }.filter { it !in hidden })
+fun placeFilter(kinds: Set<PlaceKind>): String {
+    val shown = words(kinds.map { it.name })
     // The closer the map, the more places; the most important ones first.
     val rank = """["<=",["coalesce",["get","rank"],0],["step",["zoom"],6,16,20,17,60,18,100000]]"""
     return """["all",$rank,["in",$KIND_OF,["literal",$shown]],["any",["has","name"],["in",$KIND_OF,["literal",${words(NAMELESS.map { it.name })}]]]]"""

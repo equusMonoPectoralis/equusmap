@@ -94,6 +94,14 @@ sealed interface Panel {
     ) : Panel {
         val routes: Load<List<Route>> get() = byMode[mode] ?: Load.Idle
     }
+
+    /** A distance in straight lines between points touched on the map. */
+    data class Measure(val points: List<Point> = emptyList()) : Panel {
+        val meters get() = points.zipWithNext { a, b -> metersBetween(a, b) }.sum()
+    }
+
+    /** What can be reached from a point; [area] is made of polygons with their holes. */
+    data class Reach(val from: Point, val mode: TravelMode, val minutes: Int, val area: Load<List<List<List<Point>>>> = Load.Idle) : Panel
 }
 
 data class UiState(
@@ -141,6 +149,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: Job? = null
     private var routeJobs: List<Job> = emptyList()
     private var alongJob: Job? = null
+    private var reachJob: Job? = null
     private var locationJob: Job? = null
     private val sync = Sync(store)
     private val language get() = AppLanguage.forServer(getApplication())
@@ -402,10 +411,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun show(panel: Panel) {
         routeJobs.forEach { it.cancel() }
         alongJob?.cancel()
+        reachJob?.cancel()
         ui.update { it.copy(panel = panel, waitingForPosition = false) }
     }
 
+    /** From the place on the screen, the phone, or what the map shows. */
+    fun openReach() {
+        val spot = (state.value.panel as? Panel.Spot)?.place?.let { Point(it.lat, it.lon) }
+        val from = spot ?: here.value?.let { Point(it.latitude, it.longitude) } ?: mapCentre ?: return
+        reach(Panel.Reach(from, data.value.travelMode.takeIf { it != TravelMode.TRANSIT } ?: TravelMode.WALK, 15))
+    }
+
+    fun reach(panel: Panel.Reach) {
+        show(panel)
+        follow(false)
+        reachJob = run<List<List<List<Point>>>>({ load -> ui.update { s -> (s.panel as? Panel.Reach)?.let { s.copy(panel = it.copy(area = load)) } ?: s } }) { backend.reach(panel.from, panel.mode, panel.minutes) }
+    }
+
+    /** A touch on the map, for the tools that wait for one. */
+    fun tap(at: Point) = when (val p = state.value.panel) {
+        is Panel.Measure -> { follow(false); ui.update { it.copy(panel = Panel.Measure(p.points + at)) } }
+        is Panel.Reach -> reach(p.copy(from = at))
+        else -> Unit
+    }
+
     fun longPress(at: Point) {
+        if (state.value.panel is Panel.Measure || state.value.panel is Panel.Reach) { tap(at); return }
         val pin = Place(AppLanguage.wrap(getApplication()).getString(R.string.dropped_pin), "%.5f, %.5f".format(Locale.ROOT, at.lat, at.lon), at.lat, at.lon)
         show(Panel.Spot(pin))
         viewModelScope.launch {

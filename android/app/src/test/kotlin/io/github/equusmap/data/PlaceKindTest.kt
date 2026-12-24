@@ -1,9 +1,9 @@
 package io.github.equusmap.data
 
 import io.github.equusmap.map.placeFilter
+import io.github.equusmap.net.AppJson
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,10 +28,24 @@ class PlaceKindTest {
         assertEquals(all.size, all.toSet().size)
     }
 
-    @Test fun `hidden kinds leave the filter of the map`() {
-        val filter = placeFilter(setOf("HOTEL"))
+    @Test fun `only the chosen kinds are in the filter of the map`() {
+        val filter = placeFilter(setOf(PlaceKind.FUEL, PlaceKind.HOTEL))
         Json.parseToJsonElement(filter)
-        assertTrue("""["literal",["FUEL"""" in filter)
-        assertFalse(""""RESTAURANT","CAFE","BAKERY","SUPERMARKET","HOTEL"""" in filter)
+        assertTrue("""["literal",["FUEL","HOTEL"]]""" in filter)
+        Json.parseToJsonElement(placeFilter(emptySet()))
     }
+
+    @Test fun `nothing on the map and the needs of a driver, until the server or the user says otherwise`() {
+        val data = AppData()
+        assertTrue(data.kinds(driving = false).isEmpty())
+        assertEquals(setOf(PlaceKind.FUEL, PlaceKind.CHARGING, PlaceKind.REST, PlaceKind.PARKING), data.kinds(driving = true))
+        val server = data.copy(serverKinds = ShownKinds(listOf("bank", "rest", "unknown"), emptyList()))
+        assertEquals(setOf(PlaceKind.BANK), server.kinds(driving = false))
+        assertTrue(server.kinds(driving = true).isEmpty())
+        assertTrue(server.copy(mapKinds = emptySet()).kinds(driving = false).isEmpty())
+        assertEquals(setOf(PlaceKind.ATM), server.copy(driveKinds = setOf("atm")).kinds(driving = true))
+    }
+
+    @Test fun `what an older version saved is still read`() =
+        assertTrue(AppJson.decodeFromString<AppData>("""{"mapOptions":{"places":true,"buildings3d":true,"hidden":["HOTEL"]}}""").run { mapOptions.buildings3d && kinds(driving = false).isEmpty() })
 }

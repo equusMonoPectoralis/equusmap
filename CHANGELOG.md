@@ -21,7 +21,8 @@ First public version. It is young: do not rely on it as your only way to find yo
 - A point can be chosen on the map when an address is missing.
 - Search by kind, such as "fuel" or "cash machine", in the three languages.
 - Stops on the way, and search along the route: fuel, charging, restaurants, hotels and more.
-- Drawings for the places of the map, and a choice of the kinds it shows.
+- Drawings for the places of the map. None is shown until one is chosen; while driving: fuel, charging, car parks and rest areas. `MAP_PLACES` and `DRIVE_PLACES` in `.env` set both lists, and each phone can change them.
+- Cycle paths on the map, names that can be hidden, a distance measure, and the area reachable within a time.
 - Offline areas: map, search, routes and guidance without the server.
 - Android Auto, not tried in a real car yet.
 - English and French, and a first version in Kabyle.

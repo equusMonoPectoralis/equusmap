@@ -17,7 +17,8 @@ const (
 	lookEvery  = 2000.0 // metres between two looks around the route
 	mostLooks  = 200    // beyond, the looks are further apart
 	fromRoute  = 1000.0 // metres at most between the route and a place
-	mostPlaces = 10
+	mostPlaces = 10     // unless the app asks for more
+	mostAsked  = 30
 	parts      = 10     // of the route, each with its own places
 	leaveAt    = 8000.0 // metres before and after the place where the detour is measured
 	atOnce     = 6      // requests to an engine at the same time
@@ -28,6 +29,7 @@ type alongRequest struct {
 	Kind    string  `json:"kind"`
 	Costing string  `json:"costing"`
 	Lang    string  `json:"lang"`
+	Limit   int     `json:"limit"`
 	Points  []point `json:"points"`
 }
 
@@ -99,6 +101,10 @@ func (s *server) along(w http.ResponseWriter, r *http.Request, _ store.Device) {
 		fail(w, 400, "bad_request", "kind, costing and 2 to 3000 points are required")
 		return
 	}
+	most := mostPlaces
+	if in.Limit > 0 {
+		most = min(in.Limit, mostAsked)
+	}
 	t := newTrack(in.Points)
 	found, err := s.around(r.Context(), t, tags, common(url.Values{"lang": {in.Lang}, "limit": {"20"}}))
 	if err != nil {
@@ -106,13 +112,13 @@ func (s *server) along(w http.ResponseWriter, r *http.Request, _ store.Device) {
 		return
 	}
 	// The closest to the route is not always the quickest to reach, on a motorway above all.
-	found = spread(found, t.length(), 3*mostPlaces, func(c candidate) float64 { return c.away })
+	found = spread(found, t.length(), 3*most, func(c candidate) float64 { return c.away })
 	parallel(len(found), func(i int) { found[i].detour = s.detour(r.Context(), t, found[i], in.Costing) })
 	if r.Context().Err() != nil {
 		return
 	}
 	found = slices.DeleteFunc(found, func(c candidate) bool { return c.detour < 0 })
-	found = spread(found, t.length(), mostPlaces, func(c candidate) float64 { return c.detour })
+	found = spread(found, t.length(), most, func(c candidate) float64 { return c.detour })
 	out := []feature{}
 	for _, c := range found {
 		c.Properties["along_meters"], c.Properties["detour_seconds"] = math.Round(c.at), math.Round(c.detour)
