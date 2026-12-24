@@ -11,6 +11,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.equusmap.data.ThemeChoice
@@ -35,6 +36,10 @@ private val Dark = darkColorScheme(
 
 /** Never dynamic: the next manoeuvre looks the same on every phone, day and night. */
 object GuidanceColors { val background = Color(0xFF0F5C45); val text = Color.White }
+
+/** "All is well", which Material has no colour for. Always with a tick, never alone. */
+@Composable
+fun goodColor() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF6DD58C) else Color(0xFF1B7F3B)
 
 object RouteColors {
     fun selected(dark: Boolean) = if (dark) "#7DB7F5" else "#1A73C7"

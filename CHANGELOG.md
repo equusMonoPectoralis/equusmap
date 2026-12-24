@@ -10,7 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 - Routes and guidance by bicycle and on foot, with and without the server. The times are shown side by side.
 
 ### Changed
-- Settings in groups, with a green tick when the server answers.
+- Settings in coloured groups, with the state of the server at the top and a test button, also when typing an address.
+- New logo, position mark, destination flag and icons.
+- The loss of the server is shown at once on the map, within 30 seconds even when nothing is being done.
 - New look for the map, the search and the routes. The layers button is at the top right.
 - `docker-compose.yml`: the `api` service also reads the `routing` volume. The next start prepares the addresses again, once.
 

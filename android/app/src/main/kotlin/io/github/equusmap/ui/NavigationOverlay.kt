@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -57,7 +58,7 @@ val SidePanel = 390.dp
 /** Big manoeuvre, few buttons. [onCovered] receives the pixels hidden at the top and bottom of the map. */
 @Composable
 fun BoxScope.NavigationOverlay(
-    navigator: Navigator, g: Guidance, landscape: Boolean, following: Boolean,
+    navigator: Navigator, g: Guidance, offline: Boolean, landscape: Boolean, following: Boolean,
     onRecentre: () -> Unit, onOverview: () -> Unit, onCovered: (top: Int, bottom: Int) -> Unit,
 ) {
     val view = LocalView.current
@@ -72,6 +73,11 @@ fun BoxScope.NavigationOverlay(
         ) {
             Maneuver(g)
             Status(navigator, g)
+            if (offline) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shadowElevation = 3.dp) {
+                Row(Modifier.padding(horizontal = Space.m, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    AppIcon(R.drawable.ic_offline, Modifier.size(20.dp)); Text(stringResource(R.string.offline_short), style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
         Column(
             side.align(if (landscape) Alignment.BottomStart else Alignment.BottomCenter).onSizeChanged { bottom = if (landscape) 0 else it.height; onCovered(top, bottom) },

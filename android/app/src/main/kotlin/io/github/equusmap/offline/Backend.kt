@@ -51,7 +51,7 @@ class Backend(context: Context, val areas: Areas) {
     /** The server is only looked for while a screen or the guidance needs it. */
     fun use(by: Any, on: Boolean) {
         if (on) users += by else users -= by
-        if (on && away.value) watch()
+        if (on) watch()
     }
 
     init {
@@ -66,12 +66,18 @@ class Backend(context: Context, val areas: Areas) {
     private fun watch() {
         if (probe?.isActive == true) return
         probe = scope.launch {
-            while (users.isNotEmpty() && away.value) {
-                if (network.activeNetwork != null) check()
-                if (away.value) delay(RETRY_MILLIS)
+            // Also while all is well: a map already on the screen would not tell that the server is gone.
+            while (users.isNotEmpty()) {
+                if (network.activeNetwork != null) check() else away.value = true
+                delay(if (away.value) RETRY_MILLIS else PULSE_MILLIS)
             }
         }
     }
+
+    /** Whether the phone has a network at all, for the right message. */
+    val hasNetwork get() = network.activeNetwork != null
+
+    fun retry() { probe?.cancel(); watch() }
 
     /** Asks the server for a sign of life. */
     private suspend fun check() {
@@ -117,5 +123,5 @@ class Backend(context: Context, val areas: Areas) {
         return area?.let { areas.style(it, dark) } ?: client?.styleUrl(dark)
     }
 
-    private companion object { const val RETRY_MILLIS = 15_000L }
+    private companion object { const val RETRY_MILLIS = 15_000L; const val PULSE_MILLIS = 30_000L }
 }

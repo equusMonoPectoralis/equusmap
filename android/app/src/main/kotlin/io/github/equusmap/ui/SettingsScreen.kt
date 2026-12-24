@@ -2,8 +2,11 @@ package io.github.equusmap.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -13,7 +16,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -33,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -43,6 +49,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.equusmap.BuildConfig
@@ -53,6 +60,7 @@ import io.github.equusmap.UiState
 import io.github.equusmap.data.AppData
 import io.github.equusmap.data.ThemeChoice
 import io.github.equusmap.net.Health
+import io.github.equusmap.net.Problem
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.ui.theme.Space
 import kotlinx.coroutines.launch
@@ -76,23 +84,10 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
 
     PageFrame(R.string.settings, onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(bottom = Space.xl)) {
-            Group(R.string.section_server) {
-                val status = test
-                val problem = when (status) {
-                    is Load.Ready -> if (status.value.status == "ok") null else stringResource(R.string.problem_preparing)
-                    is Load.Failed -> stringResource(status.problem.text())
-                    else -> null
-                } ?: (state.connecting as? Load.Failed)?.let { stringResource(R.string.address_kept, stringResource(it.problem.text())) }
-                Item(
-                    R.drawable.ic_server, data.server.orEmpty().toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: data.server.orEmpty(),
-                    problem ?: (status as? Load.Ready)?.let { stringResource(R.string.server_version, it.value.version) },
-                    trailing = { ServerStatus(status) },
-                ) { scope.launch { check() } }
-                Item(R.drawable.ic_edit, stringResource(R.string.change_address), trailing = { Chevron() }) { changing = true }
-                Item(R.drawable.ic_leave, stringResource(R.string.disconnect), trailing = { Chevron() }) { leaving = true }
-            }
+            ServerCard(data.server.orEmpty(), test, state.connecting, { scope.launch { check() } }) { changing = true }
             Group(R.string.section_look) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(Space.l)) {
+                Item(R.drawable.ic_theme, PURPLE, stringResource(R.string.map_colours))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.m)) {
                     val choices = listOf(ThemeChoice.SYSTEM to R.string.theme_system, ThemeChoice.LIGHT to R.string.theme_light, ThemeChoice.DARK to R.string.theme_dark)
                     choices.forEachIndexed { i, (choice, label) ->
                         SegmentedButton(data.theme == choice, { model.update { it.copy(theme = choice) } }, SegmentedButtonDefaults.itemShape(i, choices.size)) { Text(stringResource(label)) }
@@ -100,19 +95,19 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                 }
             }
             Group(R.string.section_places) {
-                Item(R.drawable.ic_download, stringResource(R.string.offline_maps), stringResource(R.string.offline_maps_text), { Chevron() }) { onPage(Page.AREAS) }
-                Item(R.drawable.ic_star, stringResource(R.string.saved_places), stringResource(R.string.saved_places_text), { Chevron() }) { onPage(Page.FAVORITES) }
-                Option(R.string.sync_favorites, R.string.sync_favorites_text, data.syncFavorites, icon = R.drawable.ic_sync) { on -> model.update { it.copy(syncFavorites = on) } }
+                Item(R.drawable.ic_download, BLUE, stringResource(R.string.offline_maps), stringResource(R.string.offline_maps_text), { Chevron() }) { onPage(Page.AREAS) }
+                Item(R.drawable.ic_star, AMBER, stringResource(R.string.saved_places), stringResource(R.string.saved_places_text), { Chevron() }) { onPage(Page.FAVORITES) }
+                Option(R.string.sync_favorites, R.string.sync_favorites_text, data.syncFavorites, icon = R.drawable.ic_sync, color = GREEN) { on -> model.update { it.copy(syncFavorites = on) } }
             }
             Group(R.string.section_privacy) {
-                Option(R.string.keep_recents, R.string.keep_recents_text, data.keepRecents, icon = R.drawable.ic_search) { on ->
+                Option(R.string.keep_recents, R.string.keep_recents_text, data.keepRecents, icon = R.drawable.ic_search, color = TEAL) { on ->
                     model.update { it.copy(keepRecents = on, recents = if (on) it.recents else emptyList()) }
                 }
-                Option(R.string.keep_history, R.string.keep_history_text, data.keepHistory, icon = R.drawable.ic_recent) { on ->
+                Option(R.string.keep_history, R.string.keep_history_text, data.keepHistory, icon = R.drawable.ic_recent, color = TEAL) { on ->
                     model.update { it.copy(keepHistory = on, sendHistory = on && it.sendHistory) }
                 }
-                Option(R.string.send_history, R.string.send_history_text, data.sendHistory, data.keepHistory, R.drawable.ic_send, model::sendHistory)
-                if (data.trips.isNotEmpty()) Item(R.drawable.ic_route, stringResource(R.string.trip_history), trailing = { Chevron() }) { onPage(Page.HISTORY) }
+                Option(R.string.send_history, R.string.send_history_text, data.sendHistory, data.keepHistory, R.drawable.ic_send, TEAL, model::sendHistory)
+                if (data.trips.isNotEmpty()) Item(R.drawable.ic_route, BLUE, stringResource(R.string.trip_history), trailing = { Chevron() }) { onPage(Page.HISTORY) }
                 (state.sync as? Load.Failed ?: state.erase as? Load.Failed)?.let {
                     Text(
                         stringResource(it.problem.text()), Modifier.padding(horizontal = Space.l, vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
@@ -121,8 +116,9 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                 }
             }
             Group(R.string.section_erase) {
-                Item(R.drawable.ic_delete, stringResource(R.string.erase_phone), danger = true) { erasing = R.string.erase_phone }
-                Item(R.drawable.ic_delete, stringResource(R.string.erase_server), danger = true) { erasing = R.string.erase_server }
+                Item(R.drawable.ic_delete, RED, stringResource(R.string.erase_phone), danger = true) { erasing = R.string.erase_phone }
+                Item(R.drawable.ic_delete, RED, stringResource(R.string.erase_server), danger = true) { erasing = R.string.erase_server }
+                Item(R.drawable.ic_leave, RED, stringResource(R.string.disconnect), danger = true) { leaving = true }
             }
             Text(
                 stringResource(R.string.about_text, BuildConfig.VERSION_NAME), Modifier.fillMaxWidth().padding(Space.xl),
@@ -144,7 +140,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
             dismissButton = { TextButton({ erasing = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    if (changing) AddressDialog(data.server.orEmpty(), { changing = false }) { model.changeAddress(it) }
+    if (changing) AddressDialog(data.server.orEmpty(), model::test, { changing = false }) { model.changeAddress(it) }
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
         title = { Text(stringResource(R.string.disconnect)) },
@@ -166,44 +162,87 @@ private fun Group(title: Int, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+private val BLUE = Color(0xFF2F6FDE)
+private val AMBER = Color(0xFFC77700)
+private val GREEN = Color(0xFF2B8A4B)
+private val TEAL = Color(0xFF0E7C86)
+private val PURPLE = Color(0xFF7A52C7)
+private val RED = Color(0xFFC5392F)
+
+/** White drawing on a coloured disc: settings are found by colour before they are read. */
+@Composable
+private fun Disc(@DrawableRes icon: Int, color: Color, size: Dp = 40.dp) = Surface(Modifier.size(size), shape = CircleShape, color = color, contentColor = Color.White) {
+    AppIcon(icon, Modifier.padding(size / 5))
+}
+
 @Composable
 private fun Item(
-    @DrawableRes icon: Int, title: String, detail: String? = null, trailing: (@Composable () -> Unit)? = null, danger: Boolean = false, onClick: () -> Unit,
-) {
-    val tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-    ListItem(
-        headlineContent = { Text(title, color = if (danger) tint else Color.Unspecified) },
-        supportingContent = detail?.let { { Text(it) } },
-        leadingContent = { Icon(painterResource(icon), null, tint = tint) },
-        trailingContent = trailing,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick),
-    )
+    @DrawableRes icon: Int, color: Color, title: String, detail: String? = null, trailing: (@Composable () -> Unit)? = null, danger: Boolean = false, onClick: (() -> Unit)? = null,
+) = ListItem(
+    headlineContent = { Text(title, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) },
+    supportingContent = detail?.let { { Text(it) } },
+    leadingContent = { Disc(icon, color) },
+    trailingContent = trailing,
+    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+)
+
+/** The state of the server: a green tick, or the drawing of what is wrong with a sentence. */
+@Composable
+private fun ServerCard(address: String, test: Load<Health>, change: Load<Unit>, onTest: () -> Unit, onChange: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val problem = (test as? Load.Failed)?.problem ?: if (test is Load.Ready && test.value.status != "ok") Problem.PREPARING else null
+    val waiting = problem == Problem.PREPARING
+    val failed = problem != null && !waiting
+    Surface(
+        Modifier.fillMaxWidth().padding(top = Space.s), shape = RoundedCornerShape(28.dp),
+        color = if (failed) colors.errorContainer else colors.surfaceContainer, contentColor = if (failed) colors.onErrorContainer else colors.onSurface,
+    ) {
+        Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.l)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+                Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Disc(problem?.icon() ?: R.drawable.ic_server, if (failed) RED else if (waiting) AMBER else GREEN, 60.dp)
+                    if (test is Load.Ready && problem == null) Surface(Modifier.align(Alignment.BottomEnd).size(24.dp), shape = CircleShape, color = colors.surfaceContainer) {
+                        Surface(Modifier.padding(2.dp), shape = CircleShape, color = GREEN, contentColor = Color.White) { AppIcon(R.drawable.ic_check, Modifier.padding(2.dp), stringResource(R.string.server_connected)) }
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(address.toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: address, style = MaterialTheme.typography.titleLarge)
+                    val text = when {
+                        problem != null -> stringResource(problem.text())
+                        test is Load.Ready -> stringResource(R.string.server_version, test.value.version)
+                        else -> stringResource(R.string.testing)
+                    }
+                    Text(text, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            (change as? Load.Failed)?.let {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    Icon(painterResource(it.problem.icon()), null, tint = colors.error)
+                    Text(stringResource(R.string.address_kept, stringResource(it.problem.text())), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                Button(onTest, Modifier.weight(1f), enabled = test != Load.Loading) {
+                    if (test == Load.Loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else AppIcon(R.drawable.ic_bolt, Modifier.size(18.dp))
+                    Text(stringResource(R.string.test), Modifier.padding(start = Space.s))
+                }
+                FilledTonalButton(onChange, Modifier.weight(1f)) {
+                    AppIcon(R.drawable.ic_edit, Modifier.size(18.dp)); Text(stringResource(R.string.address), Modifier.padding(start = Space.s))
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun Chevron() = Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
-/** Green tick when all is well. The drawing changes too, not only the colour. */
 @Composable
-private fun ServerStatus(test: Load<Health>) {
-    val modifier = Modifier.size(28.dp).semantics { liveRegion = LiveRegionMode.Polite }
-    val (color, icon, label) = when {
-        test is Load.Ready && test.value.status == "ok" -> Triple(Color(0xFF1B7F3B), R.drawable.ic_check, R.string.server_connected)
-        test is Load.Ready -> Triple(Color(0xFF9A5B00), R.drawable.ic_recent, R.string.server_preparing)
-        test is Load.Failed -> Triple(MaterialTheme.colorScheme.error, R.drawable.ic_offline, R.string.server_not_connected)
-        else -> return CircularProgressIndicator(modifier.padding(2.dp), strokeWidth = 2.5.dp)
-    }
-    Surface(modifier, shape = CircleShape, color = color, contentColor = if (test is Load.Failed) MaterialTheme.colorScheme.onError else Color.White) {
-        AppIcon(icon, Modifier.padding(5.dp), stringResource(label))
-    }
-}
-
-@Composable
-fun Option(title: Int, detail: Int, on: Boolean, enabled: Boolean = true, @DrawableRes icon: Int? = null, onChange: (Boolean) -> Unit) = ListItem(
+fun Option(title: Int, detail: Int, on: Boolean, enabled: Boolean = true, @DrawableRes icon: Int? = null, color: Color = Color.Unspecified, onChange: (Boolean) -> Unit) = ListItem(
     headlineContent = { Text(stringResource(title)) },
     supportingContent = { Text(stringResource(detail)) },
-    leadingContent = icon?.let { { Icon(painterResource(it), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
+    leadingContent = icon?.let { { Disc(it, color) } },
     trailingContent = { Switch(on, null, enabled = enabled) },
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     modifier = Modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch, onValueChange = onChange),

@@ -57,6 +57,20 @@ fun Problem.text(): Int = when (this) {
     Problem.SERVER -> R.string.problem_server
 }
 
+/** Each problem has its own drawing, so that it can be told at a glance. */
+@DrawableRes
+fun Problem.icon(): Int = when (this) {
+    Problem.UNREACHABLE -> R.drawable.ic_offline
+    Problem.CERTIFICATE -> R.drawable.ic_lock
+    Problem.WRONG_CODE, Problem.SIGNED_OUT -> R.drawable.ic_key
+    Problem.PREPARING, Problem.TOO_MANY_ATTEMPTS -> R.drawable.ic_wait
+    Problem.TOO_OLD -> R.drawable.ic_update
+    Problem.NO_ROUTE, Problem.TOO_FAR -> R.drawable.ic_route
+    Problem.EMPTY_AREA -> R.drawable.ic_world
+    Problem.AREA_GONE, Problem.INTERRUPTED, Problem.NO_SPACE -> R.drawable.ic_download
+    Problem.NOT_EQUUSMAP, Problem.HISTORY_OFF, Problem.SERVER -> R.drawable.ic_alert
+}
+
 /** One drawing, one sentence, one way out. */
 @Composable
 fun Message(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
@@ -73,7 +87,7 @@ fun Message(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifier,
 
 @Composable
 fun ProblemMessage(problem: Problem, modifier: Modifier = Modifier, onRetry: () -> Unit) = Message(
-    if (problem == Problem.UNREACHABLE) R.drawable.ic_offline else R.drawable.ic_close,
+    problem.icon(),
     stringResource(problem.text()), modifier, stringResource(R.string.retry), onRetry,
 )
 

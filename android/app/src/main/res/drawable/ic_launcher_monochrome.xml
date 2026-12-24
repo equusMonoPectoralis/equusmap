@@ -1,5 +1,7 @@
-<!-- A horseshoe that reads as a map pin, with the destination inside. -->
+<!-- A horseshoe around a navigation arrow. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M43,73 L39,73 C34,60 35,34 54,34 C73,34 74,60 69,73 L65,73" android:strokeColor="#FFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M54,49 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" android:fillColor="#FFFFFF" />
+    <group android:scaleX="0.86" android:scaleY="0.86" android:pivotX="54" android:pivotY="54">
+    <path android:pathData="M41,80 L37,80 C27,62 30,28 54,28 C78,28 81,62 71,80 L67,80" android:strokeColor="#FFFFFFFF" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M54,42 L66,70 L54,63 L42,70 Z" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
 </vector>

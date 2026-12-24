@@ -90,7 +90,6 @@
     <string name="open_settings">Open settings</string>
     <string name="gps_off">Location is turned off on this phone.</string>
 
-    <string name="section_server">Server</string>
     <string name="section_places">Places</string>
     <string name="saved_places_text">Open, export or import them</string>
     <string name="sync_favorites">Sync saved places</string>
@@ -160,8 +159,6 @@
     <string name="area_installing">Installing…</string>
     <string name="downloading_area">Offline map: %1$s</string>
     <string name="resume">Resume</string>
-    <string name="offline_with_area">Offline · map of this phone</string>
-    <string name="offline_without_area">Your server does not answer</string>
 
     <string name="mode_car">Car</string>
     <string name="mode_bike">Bicycle</string>
@@ -169,9 +166,19 @@
     <string name="problem_too_far">This is too far to travel this way.</string>
     <string name="server_version">Version %1$s</string>
     <string name="server_connected">Connected</string>
-    <string name="server_preparing">The server is preparing its data</string>
-    <string name="server_not_connected">Not connected</string>
     <string name="section_erase">Erase</string>
+
+    <string name="test">Test</string>
+    <string name="testing">Testing…</string>
+    <string name="address">Address</string>
+    <string name="map_colours">Map and app colours</string>
+    <string name="server_answers">Your server answers · version %1$s</string>
+    <string name="server_lost">Server not connected</string>
+    <string name="no_network">No network</string>
+    <string name="server_back">Connected again</string>
+    <string name="offline_short">Offline</string>
+    <string name="offline_with_area">Using the map of this phone</string>
+    <string name="offline_without_area">No offline map on this phone</string>
 
     <!-- Language of spoken and written guidance: the one of this file. -->
     <string name="guidance_language">en</string>

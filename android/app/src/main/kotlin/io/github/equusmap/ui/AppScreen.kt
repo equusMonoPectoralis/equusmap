@@ -34,6 +34,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,12 +47,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,8 +85,11 @@ import io.github.equusmap.map.MapContent
 import io.github.equusmap.map.MapEvents
 import io.github.equusmap.map.Tracking
 import io.github.equusmap.net.Point
+import io.github.equusmap.net.Problem
 import io.github.equusmap.offline.Area
 import io.github.equusmap.ui.theme.Space
+import io.github.equusmap.ui.theme.goodColor
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class Page { MAP, SETTINGS, FAVORITES, HISTORY, AREAS, AREA }
@@ -92,6 +99,7 @@ fun AppScreen(model: MainViewModel, dark: Boolean) {
     val state by model.state.collectAsStateWithLifecycle()
     val data by model.data.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(Page.MAP) }
+    val pages = rememberSaveableStateHolder()
     val client = model.client
     when {
         data.sealedToken == null || client == null -> ConnectScreen(model, state, data.server)
@@ -100,7 +108,8 @@ fun AppScreen(model: MainViewModel, dark: Boolean) {
         page == Page.HISTORY -> HistoryScreen(model, state, data) { page = it }
         page == Page.AREAS -> AreasScreen(model, state) { page = it }
         page == Page.AREA -> AreaPicker(model, state, dark) { page = it }
-        else -> MapScreen(model, state, data, dark) { page = it }
+        // The map keeps its place while another page is open.
+        else -> pages.SaveableStateProvider(Page.MAP) { MapScreen(model, state, data, dark) { page = it } }
     }
 }
 
@@ -184,7 +193,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                 stringResource(R.string.map_description), Modifier.fillMaxSize(),
             )
             NavigationOverlay(
-                model.navigator, g, landscape, state.following, { model.follow(true) },
+                model.navigator, g, offline, landscape, state.following, { model.follow(true) },
                 { model.follow(false); overview++ }, { t, b -> hidden = t to b },
             )
             return@BoxWithConstraints
@@ -244,15 +253,18 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             Column(Modifier.onSizeChanged { header = it.height }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = Space.s)) {
                 Box(sides.padding(horizontal = Space.l).widthIn(max = if (wide && panel != Panel.None) 360.dp else 560.dp)) {
                     if (directions != null) RouteFields(model, directions) { model.show(Panel.None) }
-                    else SearchBar((panel as? Panel.Spot)?.place?.name, { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) }) { model.show(Panel.None) }
+                    else SearchBar((panel as? Panel.Spot)?.place?.name, offline || state.region is Load.Failed, { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) }) { model.show(Panel.None) }
                 }
                 // The row scrolls under the edges of the screen instead of being cut before them.
                 if (panel == Panel.None) Shortcuts(model, data) { onPage(Page.FAVORITES) }
             }
             Row(sides.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 Box(Modifier.weight(1f)) {
-                    val failed = state.region as? Load.Failed
-                    if (failed == null && offline) OfflineNotice(areas.isNotEmpty())
+                    val failed = (state.region as? Load.Failed)?.takeIf { it.problem != Problem.UNREACHABLE }
+                    if (failed == null) ConnectionNotice(offline || state.region is Load.Failed, model.backend.hasNetwork, areas.isNotEmpty(), { onPage(Page.SETTINGS) }) {
+                        model.backend.retry()
+                        if (state.region is Load.Failed) model.loadRegion()
+                    }
                     failed?.let {
                         Surface(Modifier.widthIn(max = 480.dp), shape = MaterialTheme.shapes.medium, shadowElevation = 3.dp) {
                             ProblemMessage(it.problem) { model.loadRegion() }
@@ -300,15 +312,24 @@ private fun WindowSide(left: Boolean): Int {
     return if (left) insets.getLeft(density, direction) else insets.getRight(density, direction)
 }
 
+/** The loss of the server cannot be missed; its return is shown for a moment. */
 @Composable
-private fun OfflineNotice(hasArea: Boolean) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, shadowElevation = 2.dp) {
-        Row(Modifier.padding(horizontal = Space.m, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            AppIcon(R.drawable.ic_offline, Modifier.size(18.dp))
-            Text(
-                stringResource(if (hasArea) R.string.offline_with_area else R.string.offline_without_area),
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.labelLarge,
-            )
+private fun ConnectionNotice(lost: Boolean, hasNetwork: Boolean, hasArea: Boolean, onOpen: () -> Unit, onRetry: () -> Unit) {
+    var wasLost by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(lost) { if (lost) wasLost = true else if (wasLost) { delay(4_000); wasLost = false } }
+    if (!lost && !wasLost) return
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onOpen, Modifier.widthIn(max = 420.dp), shape = RoundedCornerShape(20.dp), shadowElevation = 4.dp,
+        color = if (lost) colors.errorContainer else colors.surface, contentColor = if (lost) colors.onErrorContainer else colors.onSurface,
+    ) {
+        Row(Modifier.padding(start = Space.m, end = if (lost) Space.xs else Space.l, top = Space.xs, bottom = Space.xs).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Icon(painterResource(if (lost) R.drawable.ic_offline else R.drawable.ic_check), null, tint = if (lost) colors.error else goodColor())
+            Column(Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite }) {
+                Text(stringResource(if (!lost) R.string.server_back else if (hasNetwork) R.string.server_lost else R.string.no_network), style = MaterialTheme.typography.titleSmall)
+                if (lost) Text(stringResource(if (hasArea) R.string.offline_with_area else R.string.offline_without_area), style = MaterialTheme.typography.bodySmall)
+            }
+            if (lost) IconAction(R.drawable.ic_sync, R.string.retry, onClick = onRetry)
         }
     }
 }
@@ -322,7 +343,7 @@ private fun MapButton(@DrawableRes icon: Int, @StringRes label: Int, size: Dp, t
 }
 
 @Composable
-private fun SearchBar(place: String?, onSearch: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
+private fun SearchBar(place: String?, alert: Boolean, onSearch: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
     Surface(
         onSearch, Modifier.fillMaxWidth().heightIn(min = 56.dp),
         shape = MaterialTheme.shapes.extraLarge, shadowElevation = 4.dp, color = MaterialTheme.colorScheme.surface,
@@ -334,7 +355,7 @@ private fun SearchBar(place: String?, onSearch: () -> Unit, onSettings: () -> Un
                 color = if (place == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
             )
-            if (place == null) IconAction(R.drawable.ic_settings, R.string.settings, onClick = onSettings)
+            if (place == null) BadgedBox({ if (alert) Badge(Modifier.offset((-10).dp, 10.dp).size(10.dp)) }) { IconAction(R.drawable.ic_settings, R.string.settings, onClick = onSettings) }
             else IconAction(R.drawable.ic_close, R.string.close, onClick = onClose)
         }
     }

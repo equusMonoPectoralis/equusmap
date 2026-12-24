@@ -15,6 +15,7 @@ import io.github.equusmap.data.Sync
 import io.github.equusmap.data.TravelMode
 import io.github.equusmap.data.forNewServer
 import io.github.equusmap.map.PhoneLocation
+import io.github.equusmap.net.Health
 import io.github.equusmap.net.PairLink
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
@@ -164,6 +165,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ui.update { it.copy(connecting = Load.Failed(e.problem)) }
         }
     }
+
+    /** Asks an address whether an equusMap server answers there. Nothing secret is sent. */
+    suspend fun test(address: HttpUrl): Load<Health> =
+        try { Load.Ready(ServerClient(address, null).quick.health()) } catch (e: ServerException) { Load.Failed(e.problem) }
 
     /** The new address is kept only if the same server answers there with this phone's token. */
     fun changeAddress(address: HttpUrl) = viewModelScope.launch {

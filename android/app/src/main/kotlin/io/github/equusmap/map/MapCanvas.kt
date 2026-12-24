@@ -172,9 +172,10 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         show("building", !content.options.buildings3d || ready.getLayer("building-3d") == null)
         show("building-3d", content.options.buildings3d)
     }
-    LaunchedEffect(ready, content.pin, content.top, content.bottom, content.start) {
+    val finish = content.routes.isNotEmpty()
+    LaunchedEffect(ready, content.pin, finish, content.top, content.bottom, content.start) {
         ready.getSourceAs<GeoJsonSource>(PIN)?.setGeoJson(
-            FeatureCollection.fromFeatures(listOfNotNull(content.pin?.let { Feature.fromGeometry(it.geo()) })),
+            FeatureCollection.fromFeatures(listOfNotNull(content.pin?.let { Feature.fromGeometry(it.geo()).apply { addStringProperty("icon", if (finish) FINISH else PIN) } })),
         )
         val pin = content.pin
         if (pin != null && content.routes.isEmpty()) {
@@ -280,6 +281,7 @@ private fun BindLifecycle(view: MapView) {
 
 private const val ROUTES = "app-routes"
 private const val PIN = "app-pin"
+private const val FINISH = "app-finish"
 
 private fun Point.geo() = org.maplibre.geojson.Point.fromLngLat(lon, lat)
 
@@ -302,9 +304,10 @@ private fun prepare(res: Resources, style: Style, dark: Boolean) {
     if (firstLabel != null) { style.addLayerBelow(outline, firstLabel); style.addLayerBelow(line, firstLabel) }
     else { style.addLayer(outline); style.addLayer(line) }
     style.addImage(PIN, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_pin, null)))
+    style.addImage(FINISH, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_finish, null)))
     style.addLayer(
         SymbolLayer(PIN, PIN).withProperties(
-            P.iconImage(PIN), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
+            P.iconImage(Expression.get("icon")), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
         ),
     )
 }

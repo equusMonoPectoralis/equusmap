@@ -6,10 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,13 +37,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.paint
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -57,10 +61,14 @@ import io.github.equusmap.MainViewModel
 import io.github.equusmap.R
 import io.github.equusmap.UiState
 import io.github.equusmap.net.AddressCheck
+import io.github.equusmap.net.Health
 import io.github.equusmap.net.checkAddress
 import io.github.equusmap.net.parsePairLink
 import io.github.equusmap.ui.theme.Space
+import io.github.equusmap.ui.theme.goodColor
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 @Composable
 fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
@@ -69,13 +77,14 @@ fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
     var code by rememberSaveable { mutableStateOf("") }
     var addressError by rememberSaveable { mutableStateOf<Int?>(null) }
     var cameraDenied by rememberSaveable { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf<HttpUrl?>(null) }
+    // Kept as text: the question must survive a rotation.
+    var confirm by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun submit() {
         addressError = null
         when (val check = checkAddress(address)) {
             is AddressCheck.Secure -> model.connect(check.url, code)
-            is AddressCheck.NeedsConfirmation -> confirm = check.url
+            is AddressCheck.NeedsConfirmation -> confirm = check.url.toString()
             AddressCheck.InsecurePublic -> addressError = R.string.address_insecure
             AddressCheck.Invalid -> addressError = R.string.address_invalid
         }
@@ -107,7 +116,7 @@ fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
             ) {
                 Image(
                     painterResource(R.drawable.ic_launcher_foreground), null,
-                    Modifier.size(96.dp).clip(CircleShape).background(colorResource(R.color.brand)),
+                    Modifier.size(96.dp).clip(CircleShape).paint(painterResource(R.drawable.ic_launcher_background)).scale(1.4f),
                 )
                 Text(stringResource(R.string.welcome_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                 Text(stringResource(R.string.welcome_text), style = MaterialTheme.typography.bodyLarge)
@@ -132,6 +141,7 @@ fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
                     supportingText = { Text(stringResource(addressError ?: R.string.server_address_help)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                 )
+                AddressTest(address, model::test)
                 OutlinedTextField(
                     code, { code = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(R.string.pairing_code)) },
@@ -151,7 +161,7 @@ fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
         }
     }
 
-    confirm?.let { url -> HttpDialog(url, { confirm = null }) { confirm = null; model.connect(url, code) } }
+    confirm?.toHttpUrlOrNull()?.let { url -> HttpDialog(url, { confirm = null }) { confirm = null; model.connect(url, code) } }
 }
 
 @Composable
@@ -163,28 +173,65 @@ private fun HttpDialog(url: HttpUrl, onCancel: () -> Unit, onAccept: () -> Unit)
     dismissButton = { TextButton(onCancel) { Text(stringResource(R.string.cancel)) } },
 )
 
+/** Tells whether a server answers at [address], before anything is saved. */
+@Composable
+private fun AddressTest(address: String, test: suspend (HttpUrl) -> Load<Health>) {
+    var result by remember(address) { mutableStateOf<Load<Health>>(Load.Idle) }
+    var invalid by remember(address) { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        FilledTonalButton({
+            val url = when (val check = checkAddress(address)) {
+                is AddressCheck.Secure -> check.url
+                is AddressCheck.NeedsConfirmation -> check.url
+                AddressCheck.InsecurePublic -> { invalid = R.string.address_insecure; return@FilledTonalButton }
+                AddressCheck.Invalid -> { invalid = R.string.address_invalid; return@FilledTonalButton }
+            }
+            scope.launch { result = Load.Loading; result = test(url) }
+        }, enabled = address.isNotBlank() && result != Load.Loading) {
+            AppIcon(R.drawable.ic_bolt, Modifier.size(18.dp)); Text(stringResource(R.string.test), Modifier.padding(start = Space.s))
+        }
+        val r = result
+        val problem = (r as? Load.Failed)?.problem
+        val (icon, text) = when {
+            invalid != null -> R.drawable.ic_alert to stringResource(checkNotNull(invalid))
+            r == Load.Loading -> { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp); return@Row }
+            problem != null -> problem.icon() to stringResource(problem.text())
+            r is Load.Ready -> R.drawable.ic_check to stringResource(R.string.server_answers, r.value.version)
+            else -> return@Row
+        }
+        val good = r is Load.Ready && invalid == null
+        Icon(painterResource(icon), null, tint = if (good) goodColor() else MaterialTheme.colorScheme.error)
+        Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
 /** Same server, other address: the phone stays paired. */
 @Composable
-fun AddressDialog(current: String, onClose: () -> Unit, onAddress: (HttpUrl) -> Unit) {
+fun AddressDialog(current: String, test: suspend (HttpUrl) -> Load<Health>, onClose: () -> Unit, onAddress: (HttpUrl) -> Unit) {
     var address by rememberSaveable { mutableStateOf(current) }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
-    var confirm by remember { mutableStateOf<HttpUrl?>(null) }
-    confirm?.let { url -> HttpDialog(url, onClose) { onAddress(url); onClose() }; return }
+    // Kept as text: the question must survive a rotation.
+    var confirm by rememberSaveable { mutableStateOf<String?>(null) }
+    confirm?.toHttpUrlOrNull()?.let { url -> HttpDialog(url, onClose) { onAddress(url); onClose() }; return }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.change_address)) },
         text = {
-            OutlinedTextField(
-                address, { address = it; error = null }, singleLine = true, label = { Text(stringResource(R.string.server_address)) },
-                isError = error != null, supportingText = { Text(stringResource(error ?: R.string.change_address_text)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                OutlinedTextField(
+                    address, { address = it; error = null }, singleLine = true, label = { Text(stringResource(R.string.server_address)) },
+                    isError = error != null, supportingText = { Text(stringResource(error ?: R.string.change_address_text)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                )
+                AddressTest(address, test)
+            }
         },
         confirmButton = {
             TextButton({
                 when (val check = checkAddress(address)) {
                     is AddressCheck.Secure -> { onAddress(check.url); onClose() }
-                    is AddressCheck.NeedsConfirmation -> confirm = check.url
+                    is AddressCheck.NeedsConfirmation -> confirm = check.url.toString()
                     AddressCheck.InsecurePublic -> error = R.string.address_insecure
                     AddressCheck.Invalid -> error = R.string.address_invalid
                 }

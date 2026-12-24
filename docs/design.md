@@ -34,6 +34,18 @@ Map colours live in `server/styles/build.py`.
 - Sheets have three heights: summary, half, full. From 840 dp wide, they become a side panel.
 - Navigation shows the manoeuvre on top (left in landscape), arrival time and distance at the bottom, and only three buttons: mute, overview, stop.
 
+## Drawings
+
+- The logo is a horseshoe around a navigation arrow. The same horseshoe marks the position on the map; it becomes the arrow while driving.
+- A place is an orange pin; the destination of a route is the same pin with a chequered flag.
+- All other icons are Material Symbols, rounded.
+- In the settings, each group has its colour, on a disc with a white drawing.
+
+## Connection
+
+- Loss of the server: red notice on the map with what still works and a retry button, red dot on the settings button. Its return shows a green tick for 4 seconds.
+- Each problem has its own drawing and sentence. The state of the server is never told by colour alone.
+
 ## Motion and states
 
 - 200 to 300 ms, standard Material easing. No motion when the system asks for reduced animations.
