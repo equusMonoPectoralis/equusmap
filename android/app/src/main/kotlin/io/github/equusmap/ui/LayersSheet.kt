@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,7 +41,7 @@ import io.github.equusmap.ui.theme.Space
 /** Colours and details of the map. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LayersSheet(data: AppData, update: ((AppData) -> AppData) -> Unit, onClose: () -> Unit) {
+fun LayersSheet(data: AppData, update: ((AppData) -> AppData) -> Unit, onKinds: () -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = Space.l)) {
             Text(
@@ -68,6 +70,9 @@ fun LayersSheet(data: AppData, update: ((AppData) -> AppData) -> Unit, onClose: 
                 }
             }
             Option(R.string.show_places, R.string.show_places_text, data.mapOptions.places) { on -> update { it.copy(mapOptions = it.mapOptions.copy(places = on)) } }
+            if (data.mapOptions.places) TextButton(onKinds, Modifier.padding(horizontal = Space.s)) {
+                AppIcon(R.drawable.ic_choose, Modifier.size(20.dp)); Text(stringResource(R.string.choose_kinds), Modifier.padding(start = Space.s))
+            }
             Option(R.string.show_3d, R.string.show_3d_text, data.mapOptions.buildings3d) { on -> update { it.copy(mapOptions = it.mapOptions.copy(buildings3d = on)) } }
         }
     }

@@ -169,6 +169,7 @@ private fun Trip(navigator: Navigator, g: Guidance, onOverview: () -> Unit) {
             }
             Column(Modifier.weight(1f).padding(start = Space.s)) {
                 Text(durationText(g.secondsLeft), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = goodColor(), maxLines = 1)
+                g.stops.firstOrNull()?.let { Text(stringResource(R.string.via_stop, it.name), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(stringResource(R.string.route_summary, arrival, distanceText(g.metersLeft)), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             FilledTonalIconButton({ navigator.mute(!muted) }, Modifier.size(56.dp)) {

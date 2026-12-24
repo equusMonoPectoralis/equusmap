@@ -107,7 +107,7 @@ class CarMap(private val car: CarContext, private val model: CarModel) : Surface
             Box(Modifier.fillMaxSize()) {
                 MapCanvas(
                     MapContent(
-                        style = style, dark = dark, options = data.mapOptions, region = region,
+                        style = style, dark = dark, options = data.mapOptions.driving(), region = region,
                         pin = pin?.let { Point(it.lat, it.lon) }, routes = lines, selected = if (g == null) view.selected else 0, location = g?.location ?: position,
                         tracking = when { !view.following || (g == null && pin != null) -> Tracking.NONE; g != null -> Tracking.DRIVING; else -> Tracking.NORTH },
                         top = room.top, bottom = height - room.bottom, start = room.left, end = width - room.right,
@@ -116,7 +116,7 @@ class CarMap(private val car: CarContext, private val model: CarModel) : Surface
                         object : MapEvents {
                             override fun onLongPress(at: Point) = Unit
                             override fun onRouteTap(index: Int) = Unit
-                            override fun onMoved(centre: Point) = Unit
+                            override fun onMoved(centre: Point, zoom: Double) = Unit
                             override fun onTrackingLost() = Unit
                         }
                     },

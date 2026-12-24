@@ -61,12 +61,14 @@ get() { curl -s -H "Authorization: Bearer $token" "$@"; }
 has "token required" "$(curl -s "$url/map/region.pmtiles")" unauthorized
 has "map" "$(get -r 0-6 "$url/map/region.pmtiles")" PMTiles
 has "region" "$(get "$url/api/v1/region")" '"west":7.'
-has "setup" "$(get "$url/api/v1/setup")" '"state":"ready","region":"custom","name":"Custom","fixed":true'
-has "region set in .env wins" "$(get -X PUT "$url/api/v1/setup" -d '{"region":"malta"}')" region_fixed
+has "setup" "$(get "$url/api/v1/setup")" '"state":"ready","region":"custom","name":"Custom"'
+has "unknown region refused" "$(get -X PUT "$url/api/v1/setup" -d '{"region":"nowhere"}')" bad_request
 get --compressed "$url/api/v1/regions" | grep -q '"id":"monaco"' || fail "list of regions"
 has "style" "$(get "$url/map/styles/dark.json")" "pmtiles://$url/map/tiles/"
 has "address" "$(get -G --data-urlencode "q=7 avenue de la costa" "$url/api/v1/search")" '"housenumber":"7"'
 has "reverse" "$(get "$url/api/v1/reverse?lat=43.7396&lon=7.4273")" Monaco
+has "places nearby" "$(get "$url/api/v1/nearby?kind=restaurant&lat=43.7396&lon=7.4273")" '"osm_value":"restaurant"'
+has "places along a route" "$(get "$url/api/v1/along" -d '{"kind":"restaurant","costing":"auto","points":[[43.7312,7.4143],[43.7401,7.4269]]}')" detour_seconds
 has "route" "$(get "$url/api/v1/route" -d '{"locations":[{"lat":43.731234,"lon":7.414321},{"lat":43.7401,"lon":7.4269}],"costing":"auto","format":"osrm","banner_instructions":true}')" bannerInstructions
 for _ in $(seq 60); do curl -s "$url/api/v1/health" | grep -q '"transit":"ok"' && break; sleep 2; done
 has "public transport" "$(get "$url/api/v1/transit" -d '{"from":{"lat":43.7312,"lon":7.4143},"to":{"lat":43.7401,"lon":7.4269}}')" '"displayName":"T1"'

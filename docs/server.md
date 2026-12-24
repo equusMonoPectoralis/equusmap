@@ -51,7 +51,7 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 |---|---|
 | `PUBLIC_URL` | Address the phone uses. Written in the QR code |
 | `EQUUSMAP_PORT`, `EQUUSMAP_BIND` | The only port opened. Use `127.0.0.1` if your proxy runs on the same machine |
-| `REGION` | Empty: the map is chosen in the app. Otherwise a name from the list, such as `ile-de-france`, or `custom`. The app can then no longer change it |
+| `REGION` | First map of the server: a name from the list, such as `ile-de-france`, or `custom`. Empty: it is chosen in the app. The app can change it later; a new value here wins again |
 | `REGION_NAME`, `REGION_PBF_URL`, `REGION_ADDRESSES_URL`, `REGION_OUTLINE_URL` | For `custom`: name shown in the app, OpenStreetMap extract (.osm.pbf), [Photon dump](https://download1.graphhopper.com/public/) of the country (.jsonl.zst), Geofabrik outline (.poly) |
 | `SEARCH_LANGUAGES` | Languages of place names |
 | `PREPARE_MEMORY`, `PHOTON_MEMORY`, `ROUTING_THREADS` | Memory and processors |

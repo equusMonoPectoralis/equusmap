@@ -151,7 +151,7 @@ fun RegionScreen(model: MainViewModel, setup: Setup, dark: Boolean, onBack: (() 
             else -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
         }
         if (region == null) {
-            if (list.isNotEmpty()) Text(stringResource(if (setup.fixed) R.string.region_fixed else R.string.choose_map_text), style = MaterialTheme.typography.bodyLarge)
+            if (list.isNotEmpty()) Text(stringResource(R.string.choose_map_text), style = MaterialTheme.typography.bodyLarge)
         } else {
             Text(region.title(locale), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.region_size, fileSize(region.download), fileSize(region.storage), fileSize(setup.free)), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -169,7 +169,7 @@ fun RegionScreen(model: MainViewModel, setup: Setup, dark: Boolean, onBack: (() 
             val fits = region.storage < setup.free
             if (!fits) Problem(R.string.server_full)
             else if (region.storage > HEAVY) Text(stringResource(R.string.heavy_region), style = MaterialTheme.typography.bodyMedium)
-            if (!setup.canChoose) Problem(if (setup.fixed) R.string.region_fixed else R.string.region_not_owner)
+            if (!setup.canChoose) Problem(R.string.region_not_owner)
             Button({ if (setup.mapReady) confirm = true else { model.chooseRegion(region.id); onBack?.invoke() } }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = fits && setup.canChoose && !current) {
                 Text(stringResource(if (current) R.string.current_map else R.string.use_map))
             }
@@ -237,7 +237,7 @@ private fun World(region: MapRegion?, position: android.location.Location?, dark
                     override fun onLongPress(at: Point) = tap.value(at)
                     override fun onTap(at: Point) = tap.value(at)
                     override fun onRouteTap(index: Int) = Unit
-                    override fun onMoved(centre: Point) = Unit
+                    override fun onMoved(centre: Point, zoom: Double) = Unit
                     override fun onTrackingLost() = Unit
                 }
             },

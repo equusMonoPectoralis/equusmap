@@ -1,6 +1,7 @@
 package io.github.equusmap.net
 
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.TravelMode
 import io.github.equusmap.data.Trip
 import java.io.File
 import java.io.FileOutputStream
@@ -20,6 +21,8 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -28,6 +31,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.Call
 import okhttp3.HttpUrl
@@ -170,6 +174,25 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
                 .addQueryParameter("limit", "1").addQueryParameter("lang", language).build(),
         ),
     ).firstOrNull()
+
+    /** Places of one kind, the nearest first. */
+    suspend fun nearby(kind: String, at: Point, language: String): List<Place> = parsePlaces(
+        get(
+            url("api/v1/nearby").newBuilder().addQueryParameter("kind", kind).addQueryParameter("lat", "${at.lat}").addQueryParameter("lon", "${at.lon}")
+                .addQueryParameter("limit", "20").addQueryParameter("lang", language).build(),
+        ),
+    )
+
+    /** Places of one kind close to a route, in the order they are met. */
+    suspend fun along(kind: String, line: List<Point>, mode: TravelMode, language: String): List<AlongPlace> = parseAlong(
+        post(
+            "api/v1/along",
+            buildJsonObject {
+                put("kind", kind); put("costing", mode.costing); put("lang", language)
+                putJsonArray("points") { for (p in line) addJsonArray { add(p.lat); add(p.lon) } }
+            }.toString(),
+        ),
+    )
 
     /** Raw OSRM answer of the routing engine. */
     suspend fun route(body: JsonObject): String = post("api/v1/route", body.toString())
@@ -348,7 +371,17 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
 private class StorageException(cause: IOException?) : IOException(cause)
 
 /** Reads the GeoJSON answer of Photon. */
-fun parsePlaces(text: String): List<Place> {
+fun parsePlaces(text: String): List<Place> = parseFeatures(text).map { it.first }.distinctBy { it.name to it.detail }
+
+/** A place close to a route: where it is met, and the time it adds. */
+data class AlongPlace(val place: Place, val meters: Double, val detourSeconds: Double)
+
+fun parseAlong(text: String): List<AlongPlace> = parseFeatures(text).map { (place, properties) ->
+    fun number(key: String) = properties[key]?.jsonPrimitive?.doubleOrNull ?: 0.0
+    AlongPlace(place, number("along_meters"), number("detour_seconds"))
+}
+
+private fun parseFeatures(text: String): List<Pair<Place, JsonObject>> {
     val features = try {
         AppJson.parseToJsonElement(text).jsonObject["features"]?.jsonArray ?: JsonArray(emptyList())
     } catch (e: IllegalArgumentException) {
@@ -364,6 +397,6 @@ fun parsePlaces(text: String): List<Place> {
         val town = listOfNotNull(text("postcode"), text("city") ?: text("county")).joinToString(" ").ifEmpty { null }
         val name = text("name") ?: address ?: town ?: return@mapNotNull null
         val detail = listOfNotNull(address, town, text("country")).filter { it != name }.distinct()
-        Place(name, detail.joinToString(", "), lat, lon)
-    }.distinctBy { it.name to it.detail }
+        Place(name, detail.joinToString(", "), lat, lon) to properties
+    }
 }

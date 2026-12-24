@@ -101,7 +101,7 @@ func TestEverythingButHealthNeedsAToken(t *testing.T) {
 		{"GET", "/api/v1/offline"}, {"POST", "/api/v1/offline"}, {"GET", "/api/v1/offline/x"}, {"DELETE", "/api/v1/offline/x"}, {"GET", "/api/v1/offline/x/map.pmtiles"},
 		{"GET", "/api/v1/devices"}, {"DELETE", "/api/v1/devices/x"}, {"POST", "/api/v1/favorites/sync"},
 		{"GET", "/api/v1/trips"}, {"PUT", "/api/v1/trips/x"}, {"DELETE", "/api/v1/trips"}, {"DELETE", "/api/v1/data"},
-		{"GET", "/api/v1/search?q=a"}, {"GET", "/api/v1/reverse?lat=1&lon=1"}, {"POST", "/api/v1/route"}, {"POST", "/api/v1/transit"},
+		{"GET", "/api/v1/search?q=a"}, {"GET", "/api/v1/reverse?lat=1&lon=1"}, {"GET", "/api/v1/nearby?kind=fuel&lat=1&lon=1"}, {"POST", "/api/v1/along"}, {"POST", "/api/v1/route"}, {"POST", "/api/v1/transit"},
 		{"GET", "/api/v1/region"}, {"GET", "/map/region.pmtiles"}, {"GET", "/map/styles/light.json"}, {"GET", "/map/fonts/a/0-255.pbf"},
 	} {
 		if w := e.do(c[0], c[1], "{}"); w.Code != 401 {
@@ -122,6 +122,9 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	e := setup(t, false)
 	e.want(e.do("GET", "/api/v1/search?q=ruesecrete&lat=48.123456&lon=2.654321", ""), 200)
 	e.want(e.do("POST", "/api/v1/route", `{"locations":[{"lat":48.123456,"lon":2.654321}]}`), 200)
+	e.want(e.do("GET", "/api/v1/search?q=7+ruesecrete&lat=48.123456&lon=2.654321", ""), 200)
+	e.want(e.do("GET", "/api/v1/nearby?kind=fuel&lat=48.123456&lon=2.654321", ""), 200)
+	e.want(e.do("POST", "/api/v1/along", `{"kind":"fuel","costing":"auto","points":[[48.123456,2.654321],[48.2,2.7]]}`), 200)
 	e.do("GET", "/unknown/ruesecrete", "")
 	for _, private := range []string{"ruesecrete", "48.123456", "2.654321", e.token} {
 		if strings.Contains(e.logs.String(), private) {

@@ -2,9 +2,14 @@ package io.github.equusmap.map
 
 import android.annotation.SuppressLint
 import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.location.Location
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,11 +24,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.equusmap.R
 import io.github.equusmap.data.MapOptions
+import io.github.equusmap.data.PlaceKind
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Region
 import io.github.equusmap.ui.theme.RouteColors
@@ -59,6 +66,9 @@ enum class Tracking { NONE, NORTH, DRIVING }
 /** Part of a journey by public transport, in the colour of its line. */
 data class MapLeg(val points: List<Point>, val color: String?, val onFoot: Boolean)
 
+/** [image] is the one of a kind of place, or [STOP]. */
+data class Mark(val at: Point, val image: String)
+
 /** What the map must show. The map never decides anything by itself. */
 data class MapContent(
     /** Address of a style, or the style itself. */
@@ -73,6 +83,8 @@ data class MapContent(
     /** Rings of an area to point out. */
     val shape: List<List<Point>> = emptyList(),
     val pin: Point? = null,
+    /** Small drawings that can be touched. */
+    val marks: List<Mark> = emptyList(),
     /** Where to look, without a marker. */
     val lookAt: Point? = null,
     val routes: List<List<Point>> = emptyList(),
@@ -100,7 +112,8 @@ data class MapContent(
 interface MapEvents {
     fun onLongPress(at: Point)
     fun onRouteTap(index: Int)
-    fun onMoved(centre: Point)
+    fun onMoved(centre: Point, zoom: Double)
+    fun onMark(index: Int) = Unit
     fun onTap(at: Point) = Unit
 
     /** The user moved the map: stop following. */
@@ -133,7 +146,10 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
                 m.addOnMapClickListener { p ->
                     val at = m.projection.toScreenLocation(p)
                     val slop = 24 * resources.displayMetrics.density
-                    val hit = m.queryRenderedFeatures(RectF(at.x - slop, at.y - slop, at.x + slop, at.y + slop), ROUTES)
+                    val around = RectF(at.x - slop, at.y - slop, at.x + slop, at.y + slop)
+                    val mark = m.queryRenderedFeatures(around, MARKS).firstOrNull()?.getNumberProperty("index")?.toInt()
+                    if (mark != null) { listener.onMark(mark); return@addOnMapClickListener true }
+                    val hit = m.queryRenderedFeatures(around, ROUTES)
                     val index = hit.firstOrNull()?.getNumberProperty("index")?.toInt()
                     if (index != null) listener.onRouteTap(index) else listener.onTap(Point(p.latitude, p.longitude))
                     index != null
@@ -141,7 +157,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
                 m.addOnCameraIdleListener {
                     if (restored) saved = m.cameraPosition
                     if (shown.flat) listener.onFrame(frame(m, this, shown))
-                    m.cameraPosition.target?.let { listener.onMoved(Point(it.latitude, it.longitude)) }
+                    m.cameraPosition.target?.let { listener.onMoved(Point(it.latitude, it.longitude), m.cameraPosition.zoom) }
                 }
                 map = m
                 onMap(m)
@@ -182,6 +198,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         // An older server may not know these layers.
         fun show(layer: String, on: Boolean) { ready.getLayer(layer)?.setProperties(P.visibility(if (on) Property.VISIBLE else Property.NONE)) }
         show("poi", content.options.places)
+        ready.getLayerAs<SymbolLayer>("poi")?.let { choosePlaces(it, content.options.hidden) }
         show("building", !content.options.buildings3d || ready.getLayer("building-3d") == null)
         show("building-3d", content.options.buildings3d)
     }
@@ -219,6 +236,10 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
             }
         }
         ready.getSourceAs<GeoJsonSource>(ROUTES)?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+    LaunchedEffect(ready, content.marks) {
+        val features = content.marks.mapIndexed { i, mark -> Feature.fromGeometry(mark.at.geo()).apply { addNumberProperty("index", i); addStringProperty("image", mark.image) } }
+        ready.getSourceAs<GeoJsonSource>(MARKS)?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
     LaunchedEffect(ready, content.legs) {
         val features = content.legs.flatMap { leg ->
@@ -328,6 +349,8 @@ private fun BindLifecycle(view: MapView) {
 private const val ROUTES = "app-routes"
 private const val LEGS = "app-legs"
 private const val PIN = "app-pin"
+private const val MARKS = "app-marks"
+const val STOP = "app-stop"
 private const val SHAPE = "app-shape"
 private const val FINISH = "app-finish"
 
@@ -350,6 +373,9 @@ private fun prepare(res: Resources, style: Style, dark: Boolean) {
     style.addSource(GeoJsonSource(ROUTES))
     style.addSource(GeoJsonSource(LEGS))
     style.addSource(GeoJsonSource(PIN))
+    style.addSource(GeoJsonSource(MARKS))
+    for (kind in PlaceKind.entries) style.addImage(kind.image, badge(res, kind.icon, kind.color.toInt()))
+    style.addImage(STOP, badge(res, R.drawable.ic_place, STOP_COLOR))
     val selected = Expression.get("selected")
     fun pick(on: String, off: String) = Expression.switchCase(selected, Expression.literal(on), Expression.literal(off))
     fun width(extra: Float) = P.lineWidth(
@@ -373,9 +399,54 @@ private fun prepare(res: Resources, style: Style, dark: Boolean) {
     for (layer in listOf(outline, line, walk, edge, ride, stops)) if (firstLabel != null) style.addLayerBelow(layer, firstLabel) else style.addLayer(layer)
     style.addImage(PIN, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_pin, null)))
     style.addImage(FINISH, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_finish, null)))
+    style.addLayer(SymbolLayer(MARKS, MARKS).withProperties(P.iconImage(Expression.get("image")), P.iconAllowOverlap(true), P.iconIgnorePlacement(true)))
     style.addLayer(
         SymbolLayer(PIN, PIN).withProperties(
             P.iconImage(Expression.get("icon")), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
         ),
     )
+}
+
+private const val STOP_COLOR = 0xFFB86E00.toInt()
+
+/** White drawing on a coloured disc with a white edge. */
+private fun badge(res: Resources, @DrawableRes icon: Int, color: Int): Bitmap {
+    val size = (30 * res.displayMetrics.density).toInt()
+    val bitmap = createBitmap(size, size)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.WHITE }
+    val middle = size / 2f
+    canvas.drawCircle(middle, middle, middle, paint)
+    canvas.drawCircle(middle, middle, middle * 0.9f, paint.apply { this.color = color })
+    val margin = (size * 0.23f).toInt()
+    checkNotNull(ResourcesCompat.getDrawable(res, icon, null)).mutate().apply { setTint(Color.WHITE); setBounds(margin, margin, size - margin, size - margin) }.draw(canvas)
+    return bitmap
+}
+
+/** The places of the map: only the kinds that are wanted, each with its drawing. */
+private fun choosePlaces(layer: SymbolLayer, hidden: Set<String>) {
+    layer.setFilter(Expression.raw(placeFilter(hidden)))
+    layer.minZoom = 15f
+    layer.setProperties(
+        P.iconImage(Expression.raw("""["concat","kind-",$KIND_OF]""")), P.iconSize(0.72f), P.textOptional(true),
+        P.textAnchor(Property.TEXT_ANCHOR_TOP), P.textOffset(arrayOf(0f, 1.1f)),
+    )
+}
+
+private fun words(list: List<String>) = list.joinToString(",", "[", "]") { "\"$it\"" }
+
+private fun match(property: String, values: (PlaceKind) -> List<String>, otherwise: String) = PlaceKind.entries.filter { values(it).isNotEmpty() }
+    .joinToString(",", """["match",["to-string",["get","$property"]],""", ",$otherwise]") { "${words(values(it))},\"${it.name}\"" }
+
+/** The name of the [PlaceKind] of a place of the map. The subclass says more than the class. */
+private val KIND_OF = match("subclass", PlaceKind::subclasses, match("class", PlaceKind::classes, "\"${PlaceKind.OTHER.name}\""))
+
+/** Useful even without a name. */
+private val NAMELESS = listOf(PlaceKind.FUEL, PlaceKind.CHARGING, PlaceKind.ATM, PlaceKind.TOILETS, PlaceKind.PHARMACY)
+
+fun placeFilter(hidden: Set<String>): String {
+    val shown = words(PlaceKind.entries.map { it.name }.filter { it !in hidden })
+    // The closer the map, the more places; the most important ones first.
+    val rank = """["<=",["coalesce",["get","rank"],0],["step",["zoom"],6,16,20,17,60,18,100000]]"""
+    return """["all",$rank,["in",$KIND_OF,["literal",$shown]],["any",["has","name"],["in",$KIND_OF,["literal",${words(NAMELESS.map { it.name })}]]]]"""
 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.equusmap.data.FavoriteKind
+import io.github.equusmap.data.PlaceKind
 import io.github.equusmap.data.TravelMode
 
 /** Colours of the discs, the same for a same thing on every screen. White is readable on each. */
@@ -64,3 +65,5 @@ val FavoriteKind.tone: Color get() = when (this) {
     FavoriteKind.FRIEND -> Tones.teal
     FavoriteKind.OTHER -> Tones.purple
 }
+
+val PlaceKind.tone: Color get() = Color(color)

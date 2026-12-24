@@ -105,6 +105,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                         SegmentedButton(data.theme == choice, { model.update { it.copy(theme = choice) } }, SegmentedButtonDefaults.itemShape(i, choices.size)) { Text(stringResource(label)) }
                     }
                 }
+                Item(R.drawable.ic_choose, Tones.teal, stringResource(R.string.map_places), stringResource(R.string.map_places_text), { Chevron() }) { onPage(Page.KINDS) }
                 Item(R.drawable.ic_language, Tones.blue, stringResource(R.string.language), languageName(AppLanguage.chosen(context)), { Chevron() }) { speaking = true }
             }
             Group {

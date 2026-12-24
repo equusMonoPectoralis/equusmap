@@ -13,7 +13,8 @@ import (
 // Choice is written by the API when someone picks a map in the app.
 type Choice struct {
 	Region string `json:"region"`
-	At     int64  `json:"at"` // choosing the same map again retries it
+	At     int64  `json:"at"`             // choosing the same map again retries it
+	Over   string `json:"over,omitempty"` // REGION at that time: when it changes, it wins again
 }
 
 const (
@@ -28,7 +29,6 @@ type Status struct {
 	State  string `json:"state"`
 	Region string `json:"region,omitempty"`
 	Name   string `json:"name,omitempty"`
-	Fixed  bool   `json:"fixed"` // set in .env: the app cannot change it
 	Step   int    `json:"step,omitempty"`
 	Done   int64  `json:"done,omitempty"`
 	Total  int64  `json:"total,omitempty"`
@@ -65,8 +65,9 @@ func ReadStatus(dir string) Status {
 	return s
 }
 
-func Choose(dir, region string) error {
-	return writeJSON(choicePath(dir), Choice{Region: region, At: time.Now().UnixNano()})
+// Choose asks for a map. first is the value of REGION.
+func Choose(dir, region, first string) error {
+	return writeJSON(choicePath(dir), Choice{Region: region, At: time.Now().UnixNano(), Over: first})
 }
 
 const (
@@ -75,16 +76,17 @@ const (
 	lastRetry  = 10 * time.Minute
 )
 
-// Watch prepares the map of the configuration or, without one, the map chosen
-// in the app, then waits for another choice. region is its id in the catalogue.
+// Watch prepares the map chosen in the app or, before any choice, the one of the
+// configuration, then waits for another choice. region is its value in REGION.
 func Watch(ctx context.Context, c Config, region, name string) error {
 	if err := os.MkdirAll(c.DataDir, 0o755); err != nil {
 		return err
 	}
-	fixed := c.PBF != ""
+	first := c.PBF != ""
 	choice := func() (v Choice) {
-		if !fixed {
-			readJSON(choicePath(c.DataDir), &v)
+		readJSON(choicePath(c.DataDir), &v)
+		if _, ok := regions.Find(v.Region); first && (!ok || v.Over != region) {
+			return Choice{}
 		}
 		return v
 	}
@@ -104,8 +106,8 @@ func Watch(ctx context.Context, c Config, region, name string) error {
 	retryAfter := firstRetry
 	for ctx.Err() == nil {
 		current := choice()
-		run, status := c, Status{Region: region, Name: name, Fixed: fixed}
-		if !fixed {
+		run, status := c, Status{Region: region, Name: name}
+		if !first || current.Region != "" {
 			r, ok := regions.Find(current.Region)
 			if !ok {
 				if err := writeJSON(statusPath(c.DataDir), Status{State: StateChoose}); err != nil {

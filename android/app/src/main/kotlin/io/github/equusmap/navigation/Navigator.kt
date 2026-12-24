@@ -63,6 +63,8 @@ data class Guidance(
     val secondsLeft: Double,
     val location: Location? = null,
     val arrived: Boolean = false,
+    /** Places to go through that are still ahead. */
+    val stops: List<Place> = emptyList(),
 )
 
 /**
@@ -85,7 +87,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private var startedAt = 0L
     private var meters = 0.0
 
-    fun start(route: Route, destination: Place, mode: TravelMode) {
+    fun start(route: Route, destination: Place, mode: TravelMode, stops: List<Place> = emptyList()) {
         stop()
         val guide = VoiceGuide(context, language, store.data.value.muted).also { it.start(); voice = it }
         monitor = RerouteMonitor(rerouting)
@@ -104,7 +106,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         backend.use(this, true)
         startedAt = System.currentTimeMillis() / 1000
         meters = 0.0
-        guidance.value = Guidance(destination, mode, route.line(), metersLeft = route.distance, secondsLeft = route.durationSeconds)
+        guidance.value = Guidance(destination, mode, route.line(), metersLeft = route.distance, secondsLeft = route.durationSeconds, stops = stops)
         engine.startNavigation(route, config(mode))
         // Refused when the phone sleeps and only the car is on; the car then keeps the app alive.
         try { context.startForegroundService(Intent(context, NavigationService::class.java)) } catch (_: IllegalStateException) { }
@@ -170,16 +172,25 @@ class Navigator(private val context: Context, private val store: AppStore, priva
             guidance.update { it?.copy(arrived = true, status = RouteStatus.ON_ROUTE, metersLeft = 0.0, secondsLeft = 0.0) }
             return
         }
+        passStops(at, trip.progress.distanceRemaining)
         checkRoute(engine, trip)
         val steps = trip.remainingSteps.map { step -> step.geometry.map { Point(it.lat, it.lng) } }
         repeat(catcher.onPosition(at, accuracy, trip.progress.distanceToNextManeuver, steps)) { engine.advanceToNextStep() }
+    }
+
+    /** A stop is done once the phone was there or went past it: a new route must not go back. */
+    private fun passStops(at: Point, metersLeft: Double) {
+        val g = guidance.value ?: return
+        val next = g.stops.firstOrNull()?.let { Point(it.lat, it.lon) } ?: return
+        val total = metersAlong(g.line.last(), g.line)
+        if (metersBetween(at, next) < STOP_METERS || total - metersLeft > metersAlong(next, g.line) + STOP_METERS) guidance.update { it?.copy(stops = it.stops.drop(1)) }
     }
 
     private fun checkRoute(engine: FerrostarCore, trip: TripState.Navigating) {
         val current = guidance.value ?: return
         val raw = trip.userLocation
         val at = Point(raw.coordinates.lat, raw.coordinates.lng)
-        val decision = monitor.onPosition(distanceToLine(at, current.line), raw.horizontalAccuracy, SystemClock.elapsedRealtime(), online() || backend.areas.covering(at, current.destination.let { Point(it.lat, it.lon) }) != null)
+        val decision = monitor.onPosition(distanceToLine(at, current.line), raw.horizontalAccuracy, SystemClock.elapsedRealtime(), online() || backend.areas.covering(at, *current.ahead()) != null)
         // Away from the route, the map must show where the phone really is.
         val shown = if (decision.status == RouteStatus.ON_ROUTE) trip.snappedUserLocation else raw
         if (decision.status == RouteStatus.ON_ROUTE) lastAttemptFailed = false
@@ -191,8 +202,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
             try {
                 // Someone on foot can simply turn round.
                 val heading = if (current.mode == TravelMode.WALK) null else raw.courseOverGround?.degrees?.toDouble()
-                val to = Point(current.destination.lat, current.destination.lon)
-                val route = backend.routes(at, to, current.mode, language, alternatives = 0, heading = heading).first()
+                val route = backend.routes(listOf(at, *current.ahead()), current.mode, language, alternatives = 0, heading = heading).first()
                 engine.replaceRoute(route, config(current.mode))
                 monitor.onRouteReplaced()
                 catcher.reset()
@@ -224,9 +234,11 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         TravelMode.WALK, TravelMode.TRANSIT -> 12u
     }
 
+    private fun Guidance.ahead() = (stops + destination).map { Point(it.lat, it.lon) }.toTypedArray()
+
     private fun Route.line() = geometry.map { Point(it.lat, it.lng) }
 
-    private companion object { const val MIN_TRIP_METERS = 100.0 }
+    private companion object { const val MIN_TRIP_METERS = 100.0; const val STOP_METERS = 35.0 }
 }
 
 private class GpsProvider(private val phone: PhoneLocation) : NavigationLocationProviding {

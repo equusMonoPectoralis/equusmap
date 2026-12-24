@@ -32,7 +32,8 @@ var styles embed.FS
 type Config struct {
 	Version, DataDir, RoutingDir, FontsDir, PublicURL, PhotonURL, ValhallaURL, TransitURL string
 	HistoryEnabled                                                                        bool
-	SearchOff, RoutingOff, TransitOff                                                     bool // not wanted on this server
+	SearchOff, RoutingOff, TransitOff                                                     bool   // not wanted on this server
+	Region                                                                                string // first map, from REGION
 }
 
 type server struct {
@@ -62,6 +63,8 @@ func New(cfg Config, db *store.Store, log *slog.Logger) http.Handler {
 		"DELETE /api/v1/data":                     s.deleteData,
 		"GET /api/v1/search":                      s.search,
 		"GET /api/v1/reverse":                     s.reverse,
+		"GET /api/v1/nearby":                      s.nearby,
+		"POST /api/v1/along":                      s.along,
 		"POST /api/v1/route":                      s.route,
 		"POST /api/v1/transit":                    s.transit,
 		"GET /api/v1/region":                      s.region,
@@ -341,6 +344,13 @@ func (s *server) search(w http.ResponseWriter, r *http.Request, _ store.Device) 
 	if ok1 && ok2 {
 		out.Set("lat", lat)
 		out.Set("lon", lon)
+		// What is around comes first, but a famous place or a city keeps its rank.
+		out.Set("zoom", "14")
+		out.Set("location_bias_scale", "0.2")
+		if street := withoutNumber(q); street != "" {
+			s.searchHouse(w, r, out, street)
+			return
+		}
 	}
 	s.forward(w, r, "search", "GET", s.cfg.PhotonURL+"/api?"+out.Encode(), nil)
 }

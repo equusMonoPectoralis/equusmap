@@ -257,6 +257,7 @@ func serve(ctx context.Context) error {
 				SearchOff:      !enabled("SEARCH_ENABLED"),
 				RoutingOff:     !enabled("ROUTING_ENABLED"),
 				TransitOff:     !enabled("TRANSIT_ENABLED"),
+				Region:         os.Getenv("REGION"),
 				HistoryEnabled: env("HISTORY_ENABLED", "false") == "true",
 			}, db, log),
 			ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute,

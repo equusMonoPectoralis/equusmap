@@ -18,4 +18,17 @@ class DistanceTest {
         assertEquals(0.0, distanceToLine(street[0], listOf(street[0], street[0])), 0.01)
         assertTrue(distanceToLine(street[0], emptyList()).isInfinite())
     }
+
+    @org.junit.Test fun `place along a line`() {
+        val line = listOf(Point(49.0, 2.0), Point(49.1, 2.0), Point(49.1, 2.1))
+        org.junit.Assert.assertEquals(5_560.0, metersAlong(Point(49.05, 2.001), line), 10.0)
+        org.junit.Assert.assertEquals(11_120.0 + 7_280.0, metersAlong(Point(49.1, 2.2), line), 30.0)
+    }
+
+    @org.junit.Test fun `a thinner line keeps its ends`() {
+        val line = List(10_000) { Point(it / 1e4, 0.0) }
+        val thin = thin(line, 100)
+        org.junit.Assert.assertEquals(100, thin.size)
+        org.junit.Assert.assertEquals(line.first() to line.last(), thin.first() to thin.last())
+    }
 }

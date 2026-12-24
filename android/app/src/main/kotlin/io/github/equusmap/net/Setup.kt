@@ -9,8 +9,6 @@ data class Setup(
     val state: String,
     val region: String = "",
     val name: String = "",
-    /** Set in the server's .env file: the app cannot change it. */
-    val fixed: Boolean = false,
     val step: Int = 0,
     val done: Long = 0,
     val total: Long = 0,

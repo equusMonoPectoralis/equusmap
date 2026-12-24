@@ -209,7 +209,7 @@ fun AreaPicker(model: MainViewModel, state: UiState, dark: Boolean, onPage: (Pag
                 object : MapEvents {
                     override fun onLongPress(at: Point) = Unit
                     override fun onRouteTap(index: Int) = Unit
-                    override fun onMoved(centre: Point) = Unit
+                    override fun onMoved(centre: Point, zoom: Double) = Unit
                     override fun onTrackingLost() = Unit
                     override fun onFrame(shown: Region) { if (frame?.near(shown) != true) frame = shown }
                 }

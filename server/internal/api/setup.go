@@ -29,7 +29,7 @@ func (s *server) setupState(w http.ResponseWriter, r *http.Request, d store.Devi
 		s.internal(w, err)
 		return
 	}
-	reply(w, 200, setupAnswer{Status: st, MapReady: exists(s.tilesPath()), CanChoose: first && !st.Fixed, Free: int64(disk.Bavail) * int64(disk.Bsize)})
+	reply(w, 200, setupAnswer{Status: st, MapReady: exists(s.tilesPath()), CanChoose: first, Free: int64(disk.Bavail) * int64(disk.Bsize)})
 }
 
 func (s *server) choose(w http.ResponseWriter, r *http.Request, d store.Device) {
@@ -46,15 +46,11 @@ func (s *server) choose(w http.ResponseWriter, r *http.Request, d store.Device) 
 		fail(w, 403, "not_owner", "Only the first person of this server chooses the map")
 		return
 	}
-	if prepare.ReadStatus(s.cfg.DataDir).Fixed {
-		fail(w, 409, "region_fixed", "REGION is set in the .env file of the server")
-		return
-	}
 	if _, ok := regions.Find(in.Region); !ok {
 		fail(w, 400, "bad_request", "Unknown region")
 		return
 	}
-	if err := prepare.Choose(s.cfg.DataDir, in.Region); err != nil {
+	if err := prepare.Choose(s.cfg.DataDir, in.Region, s.cfg.Region); err != nil {
 		s.internal(w, err)
 		return
 	}

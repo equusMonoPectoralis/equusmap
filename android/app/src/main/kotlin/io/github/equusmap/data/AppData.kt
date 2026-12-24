@@ -29,9 +29,15 @@ data class Trip(val id: String, val startedAt: Long, val endedAt: Long, val dest
 
 /** What the map shows besides roads and names. */
 @Serializable
-data class MapOptions(val places: Boolean = true, val buildings3d: Boolean = false)
+data class MapOptions(
+    val places: Boolean = true, val buildings3d: Boolean = false,
+    /** Names of the [PlaceKind]s that the map leaves out. */
+    val hidden: Set<String> = emptySet(),
+) {
+    /** At the wheel, only what a driver may need. */
+    fun driving() = copy(hidden = hidden + PlaceKind.entries.filter { it !in PlaceKind.forDrivers }.map { it.name })
+}
 
-/** [costing] is the name the routing engine gives to it. */
 /** [costing] is the name for the routing engine; empty for public transport, which has its own. */
 enum class TravelMode(val costing: String) { CAR("auto"), BIKE("bicycle"), WALK("pedestrian"), TRANSIT("") }
 

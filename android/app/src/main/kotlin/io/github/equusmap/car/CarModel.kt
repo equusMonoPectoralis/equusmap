@@ -69,7 +69,7 @@ class CarModel(car: CarContext, private val scope: CoroutineScope) {
 
     suspend fun search(text: String) = backend.search(text.trim(), here(), language)
 
-    suspend fun routes(from: Point, to: Place) = backend.routes(from, Point(to.lat, to.lon), TravelMode.CAR, language)
+    suspend fun routes(from: Point, to: Place) = backend.routes(listOf(from, Point(to.lat, to.lon)), TravelMode.CAR, language)
 
     fun start(route: Route, to: Place) {
         store.update { it.withRecent(to) }

@@ -4,6 +4,8 @@ import io.github.equusmap.net.Point
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 private const val METERS_PER_DEGREE = 6_371_008.8 * PI / 180
 
@@ -22,4 +24,31 @@ fun distanceToLine(at: Point, line: List<Point>): Double {
         best = minOf(best, hypot(ax + t * dx, ay + t * dy))
     }
     return best
+}
+
+fun metersBetween(a: Point, b: Point) = distanceToLine(a, listOf(b))
+
+/** How far along [line] the place closest to [at] is, in metres from the start. */
+fun metersAlong(at: Point, line: List<Point>): Double {
+    var best = Double.POSITIVE_INFINITY
+    var along = 0.0
+    var before = 0.0
+    for (i in 1 until line.size) {
+        val away = distanceToLine(at, listOf(line[i - 1], line[i]))
+        val length = metersBetween(line[i - 1], line[i])
+        if (away < best) {
+            best = away
+            val straight = metersBetween(line[i - 1], at)
+            along = before + sqrt((straight * straight - away * away).coerceAtLeast(0.0)).coerceAtMost(length)
+        }
+        before += length
+    }
+    return along
+}
+
+/** The same line with at most [max] points, regularly chosen; the ends stay. */
+fun thin(line: List<Point>, max: Int = 2_500): List<Point> {
+    if (line.size <= max) return line
+    val step = (line.size - 1).toDouble() / (max - 1)
+    return List(max) { line[(it * step).roundToInt()] }
 }

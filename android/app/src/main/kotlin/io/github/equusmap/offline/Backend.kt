@@ -4,7 +4,10 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.PlaceKind
 import io.github.equusmap.data.TravelMode
+import io.github.equusmap.navigation.thin
+import io.github.equusmap.net.AlongPlace
 import io.github.equusmap.net.Journeys
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
@@ -140,9 +143,16 @@ class Backend(context: Context, val areas: Areas) {
     suspend fun reverse(at: Point, language: String): Place? =
         answer(areas.covering(at)?.let { { areas.places(it).nearest(at) } }) { it.reverse(at.lat, at.lon, language) }
 
-    suspend fun routes(from: Point, to: Point, mode: TravelMode, language: String, alternatives: Int = 2, heading: Double? = null): List<Route> =
-        answer(areas.covering(from, to)?.let { { parseRoutes(areas.router(it).route(routeRequest(from, to, mode, language, alternatives, heading))) } }) {
-            it.routes(from, to, mode, language, alternatives, heading)
+    /** Only from the server: the list kept on the phone does not tell what a place is. */
+    suspend fun nearby(kind: PlaceKind, at: Point, language: String): List<Place> = answer(null) { it.nearby(checkNotNull(kind.id), at, language) }
+
+    suspend fun along(kind: PlaceKind, line: List<Point>, mode: TravelMode, language: String): List<AlongPlace> =
+        answer(null) { it.along(checkNotNull(kind.id), thin(line), mode, language) }
+
+    /** [points] are the start, the stops and the end. */
+    suspend fun routes(points: List<Point>, mode: TravelMode, language: String, alternatives: Int = 2, heading: Double? = null): List<Route> =
+        answer(areas.covering(*points.toTypedArray())?.let { { parseRoutes(areas.router(it).route(routeRequest(points, mode, language, alternatives, heading))) } }) {
+            it.routes(points, mode, language, alternatives, heading)
         }
 
     /** Only from the server: timetables are too large for a phone and change too often. */

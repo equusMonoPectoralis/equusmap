@@ -43,6 +43,9 @@ import io.github.equusmap.UiState
 import io.github.equusmap.data.AppData
 import io.github.equusmap.data.Favorite
 import io.github.equusmap.data.FavoriteKind
+import io.github.equusmap.data.PlaceKind
+import io.github.equusmap.navigation.metersBetween
+import io.github.equusmap.net.Point
 import io.github.equusmap.ui.theme.Space
 
 @Composable
@@ -69,6 +72,7 @@ fun SearchScreen(model: MainViewModel, state: UiState, data: AppData, hasPositio
     val hint = when (state.search) {
         SearchFor.FROM -> R.string.search_from
         SearchFor.TO -> R.string.search_to
+        SearchFor.STOP -> R.string.search_stop
         SearchFor.HOME -> R.string.search_home
         SearchFor.WORK -> R.string.search_work
         else -> R.string.search_hint
@@ -94,7 +98,11 @@ fun SearchScreen(model: MainViewModel, state: UiState, data: AppData, hasPositio
                 is Load.Ready ->
                     if (results.value.isEmpty()) Message(R.drawable.ic_search, stringResource(R.string.search_empty, state.query), action = stringResource(R.string.pick_on_map), onAction = model::pickOnMap)
                     else LazyColumn {
-                        items(results.value) { Entry(R.drawable.ic_place, it.name, it.detail, Tones.red) { model.pick(it) } }
+                        val kind = state.kind
+                        items(results.value) { p ->
+                            val away = state.near?.let { distanceText(metersBetween(it, Point(p.lat, p.lon))) }
+                            Entry(kind?.icon ?: R.drawable.ic_place, p.name, listOfNotNull(away, p.detail.ifEmpty { null }).joinToString(" · "), kind?.tone ?: Tones.red) { model.pick(p) }
+                        }
                         item { Entry(R.drawable.ic_world, stringResource(R.string.pick_on_map), stringResource(R.string.pick_on_map_text), Tones.teal, onClick = model::pickOnMap) }
                     }
                 else -> Suggestions(model, state, data, hasPosition)
@@ -107,6 +115,7 @@ fun SearchScreen(model: MainViewModel, state: UiState, data: AppData, hasPositio
 private fun Suggestions(model: MainViewModel, state: UiState, data: AppData, hasPosition: Boolean) {
     val favorites = data.visibleFavorites.sortedBy { it.kind }
     LazyColumn {
+        if (state.search != SearchFor.HOME && state.search != SearchFor.WORK) item { KindRow(PlaceKind.searchable, null, Modifier.padding(vertical = Space.s), model::nearby) }
         if (state.search == SearchFor.FROM || (state.search == SearchFor.TO && hasPosition)) {
             item { Entry(R.drawable.ic_locate, stringResource(R.string.your_position), "", Tones.blue) { model.pick(null) } }
         }

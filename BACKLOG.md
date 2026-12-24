@@ -49,11 +49,16 @@ Not verified: a real phone away from home, a country the size of France, memory 
 | T6 | Android Auto | Map, places, search, routes, guidance, rerouting | Simulated drive with a detour and arrival in the official car emulator | feature/android-auto | done |
 | T7 | Public transport | Timetables per region, refresh, journeys, time choice, map | Paris journeys on the emulator; test network in the install test; unit tests | feature/transit | done |
 | T8 | Configuration | Addresses, folders and versions in `.env` | Install test with volumes and with folders | feature/settings-and-config | done |
-| T3 | Stops on the way | | | | to do |
+| T3 | Stops on the way | Add, remove, order along the route, guidance, rerouting | Simulated drive through a stop with a detour after it; unit tests | feature/release-and-look | done |
 | T12 | World behind the region | Choice with sizes: region only, region and simple world map (countries, cities, main roads), whole world | Size measured and shown before the download | | to do |
 | T13 | Point on the map | For a missing address, or without the position | Emulator, light and dark | feature/release-and-look | done |
 | T14 | One image, plain compose file | Engines started and watched by the server | Unit tests; install test with 26 checks | feature/release-and-look | done |
 | T15 | Dialogs and way back | One look for every question, languages with flags, pages go back to where they were opened, steady choice of an offline area | Emulator, light and dark, French and Kabyle | feature/release-and-look | done |
+| T16 | Search nearby and by kind | Around the phone first, street nearby before a far house number, words in three languages | Unit tests; Paris server and emulator | feature/release-and-look | done |
+| T17 | Search along the route | Ten places spread along the way with their detour | Unit tests; 70 km route on the Paris server in less than half a second | feature/release-and-look | done |
+| T18 | Places on the map | Drawings, choice of the kinds, fewer at the wheel | Unit tests; emulator, light and dark | feature/release-and-look | done |
+| T19 | Search along the route while driving | From the guidance screen and in the car | | | to do |
+| T20 | Kinds without the server | The list of places kept on the phone must hold the kind | | | to do |
 | T4 | Languages | Choice in the app; French and Kabyle complete; Kabyle to be read again by a speaker | Android 10 and 16 emulators; every text present in French | feature/services-and-languages | done |
 | T9 | Services | On or off in `.env`, state of each one in the app, breakdown isolated | Install test with a service stopped and all turned off; emulator | feature/services-and-languages | done |
 | T10 | Look | Dock, directions, day and time | Light, dark, large font | feature/services-and-languages | done |
@@ -65,7 +70,6 @@ Not verified: a real walk or ride, a real car, the display behind the wheel, the
 
 | Version | Content |
 |---|---|
-| 0.4 | Search along the route: restaurants, fuel, charging, hotels |
 | 0.5 | Public transport: live delays, guidance during the journey |
 | Later | F-Droid, Google Play, iOS, traffic, satellite, street view (Panoramax) |
 

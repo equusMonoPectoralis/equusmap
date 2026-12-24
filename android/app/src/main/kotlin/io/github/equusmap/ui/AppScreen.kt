@@ -47,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +78,8 @@ import io.github.equusmap.map.MapCanvas
 import io.github.equusmap.map.MapContent
 import io.github.equusmap.map.MapEvents
 import io.github.equusmap.map.MapLeg
+import io.github.equusmap.map.Mark
+import io.github.equusmap.map.STOP
 import io.github.equusmap.map.Tracking
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
@@ -88,18 +89,18 @@ import io.github.equusmap.ui.theme.goodColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Page { MAP, SETTINGS, FAVORITES, HISTORY, AREAS, AREA, REGION }
+enum class Page { MAP, SETTINGS, FAVORITES, HISTORY, AREAS, AREA, REGION, KINDS }
 
 @Composable
 fun AppScreen(model: MainViewModel, dark: Boolean) {
     val state by model.state.collectAsStateWithLifecycle()
     val data by model.data.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(Page.MAP) }
-    // These two are opened from the map and from the settings, and go back there.
+    // Some pages are opened from the map and from the settings, and go back there.
     var origin by rememberSaveable { mutableStateOf(Page.MAP) }
     // The settings stay where they were scrolled while one of their pages is open.
     val pages = rememberSaveableStateHolder()
-    val open = { next: Page -> if (next == Page.FAVORITES || next == Page.REGION) origin = page; if (next == Page.MAP) pages.removeState(Page.SETTINGS); page = next }
+    val open = { next: Page -> if (next == Page.FAVORITES || next == Page.REGION || next == Page.KINDS) origin = page; if (next == Page.MAP) pages.removeState(Page.SETTINGS); page = next }
     val back = { page = origin }
     val client = model.client
     val setup by model.setup.collectAsStateWithLifecycle()
@@ -113,6 +114,7 @@ fun AppScreen(model: MainViewModel, dark: Boolean) {
         server != null && !server.mapReady -> PreparingScreen(model, server, dark) { open(Page.REGION) }
         page == Page.SETTINGS -> pages.SaveableStateProvider(Page.SETTINGS) { SettingsScreen(model, state, data, open) }
         page == Page.FAVORITES -> FavoritesScreen(model, data, back, open)
+        page == Page.KINDS -> KindsScreen(data, model::update, back)
         page == Page.HISTORY -> HistoryScreen(model, state, data) { page = it }
         page == Page.AREAS -> AreasScreen(model, state) { page = it }
         page == Page.AREA -> AreaPicker(model, state, dark) { page = it }
@@ -168,6 +170,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
     val lines = remember(routes) { routes.map { r -> r.geometry.map { Point(it.lat, it.lng) } } }
     BackHandler(state.picking != null, model::cancelPicking)
     BackHandler(panel != Panel.None && state.picking == null) {
+        if (directions?.along != null) { model.along(null); return@BackHandler }
         val to = directions?.to
         model.show(if (to != null) Panel.Spot(to) else Panel.None)
     }
@@ -190,8 +193,8 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             var hidden by remember { mutableStateOf(0 to 0) }
             MapCanvas(
                 MapContent(
-                    style = style, dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
-                    pin = Point(g.destination.lat, g.destination.lon), routes = listOf(g.line), location = g.location ?: position,
+                    style = style, dark = dark, options = if (g.mode == TravelMode.CAR) data.mapOptions.driving() else data.mapOptions, region = (state.region as? Load.Ready)?.value,
+                    pin = Point(g.destination.lat, g.destination.lon), marks = g.stops.map { Mark(Point(it.lat, it.lon), STOP) }, routes = listOf(g.line), location = g.location ?: position,
                     tracking = if (state.following) Tracking.DRIVING else Tracking.NONE, overview = overview,
                     top = WindowTop() + hidden.first, bottom = hidden.second, start = if (landscape) WindowSide(left = true) + with(density) { SidePanel.roundToPx() } else 0, end = WindowSide(left = false),
                 ),
@@ -199,7 +202,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                     object : MapEvents {
                         override fun onLongPress(at: Point) = Unit
                         override fun onRouteTap(index: Int) = Unit
-                        override fun onMoved(centre: Point) = Unit
+                        override fun onMoved(centre: Point, zoom: Double) = Unit
                         override fun onTrackingLost() = model.follow(false)
                     }
                 },
@@ -219,7 +222,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                     object : MapEvents {
                         override fun onLongPress(at: Point) = Unit
                         override fun onRouteTap(index: Int) = Unit
-                        override fun onMoved(centre: Point) { model.mapCentre = centre; at = centre }
+                        override fun onMoved(centre: Point, zoom: Double) { model.mapCentre = centre; model.mapZoom = zoom; at = centre }
                         override fun onTrackingLost() = Unit
                     }
                 },
@@ -229,20 +232,27 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             return@BoxWithConstraints
         }
         if (panel == Panel.None) start = 0
+        // The places found come first: their number is the one of the list.
+        val marks = remember(directions?.along, directions?.stops) {
+            (directions?.along?.places as? Load.Ready)?.value.orEmpty().map { Mark(Point(it.place.lat, it.place.lon), directions?.along?.kind?.image ?: STOP) } +
+                directions?.stops.orEmpty().map { Mark(Point(it.lat, it.lon), STOP) }
+        }
         val pin = (panel as? Panel.Spot)?.place ?: directions?.to
         MapCanvas(
             MapContent(
                 style = style, dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
-                pin = pin?.let { Point(it.lat, it.lon) }, routes = lines, selected = directions?.selected ?: 0, legs = rides,
+                pin = pin?.let { Point(it.lat, it.lon) }, marks = marks, routes = lines, selected = directions?.selected ?: 0, legs = rides,
                 location = position, tracking = if (state.following) Tracking.NORTH else Tracking.NONE,
                 top = header, compassTop = header + with(density) { 60.dp.roundToPx() }, bottom = bottom, start = start, end = WindowSide(left = false),
             ),
             remember(model) {
                 val onCentre = { p: Point -> centre = p }
+                val marked = { i: Int -> ((model.state.value.panel as? Panel.Directions)?.along?.places as? Load.Ready)?.value?.getOrNull(i)?.let { model.addStop(it.place) }; Unit }
                 object : MapEvents {
                     override fun onLongPress(at: Point) = model.longPress(at)
                     override fun onRouteTap(index: Int) = model.select(index)
-                    override fun onMoved(centre: Point) { model.mapCentre = centre; onCentre(centre) }
+                    override fun onMoved(centre: Point, zoom: Double) { model.mapCentre = centre; model.mapZoom = zoom; onCentre(centre) }
+                    override fun onMark(index: Int) { marked(index) }
                     override fun onTrackingLost() = model.follow(false)
                 }
             },
@@ -253,7 +263,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
         Box(Modifier.fillMaxSize().offset(y = with(density) { -bottom.toDp() }).windowInsetsPadding(WindowInsets.safeDrawing.only(if (bottom == 0) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))) {
             Attribution(Modifier.align(Alignment.BottomStart).padding(start = with(density) { start.toDp() } + Space.s, end = 88.dp, bottom = Space.xs))
             Column(
-                Modifier.align(Alignment.BottomEnd).padding(Space.l),
+                Modifier.align(Alignment.BottomEnd).padding(horizontal = Space.l).padding(bottom = if (panel == Panel.None) 0.dp else Space.m),
                 horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Space.m),
             ) {
                 MapButton(
@@ -310,7 +320,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
         if (state.search != null) SearchScreen(model, state, data, position != null)
     }
 
-    if (layers) LayersSheet(data, model::update) { layers = false }
+    if (layers) LayersSheet(data, model::update, { layers = false; onPage(Page.KINDS) }) { layers = false }
     if (explainLocation) {
         AppDialog(
             R.drawable.ic_locate, Tones.blue, stringResource(R.string.location_title), { explainLocation = false }, stringResource(R.string.location_text),

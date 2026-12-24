@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.equusmap.Along
 import io.github.equusmap.Load
 import io.github.equusmap.MainViewModel
 import io.github.equusmap.Panel
@@ -68,6 +70,7 @@ import io.github.equusmap.data.AppData
 import io.github.equusmap.data.Favorite
 import io.github.equusmap.data.FavoriteKind
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.PlaceKind
 import io.github.equusmap.data.TravelMode
 import io.github.equusmap.map
 import io.github.equusmap.net.durationSeconds
@@ -147,6 +150,16 @@ fun RouteFields(model: MainViewModel, panel: Panel.Directions, onClose: () -> Un
                 Column {
                     End(R.drawable.ic_locate, Tones.blue, R.string.from, panel.from?.name ?: stringResource(R.string.your_position)) { model.openSearch(SearchFor.FROM) }
                     HorizontalDivider(Modifier.padding(start = 56.dp))
+                    for (stop in panel.stops) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(1f).heightIn(min = 48.dp).padding(start = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                                Disc(R.drawable.ic_place, Tones.amber, 32.dp, stringResource(R.string.stop_on_way))
+                                Text(stop.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                            }
+                            IconAction(R.drawable.ic_close, R.string.remove_stop) { model.removeStop(stop) }
+                        }
+                        HorizontalDivider(Modifier.padding(start = 56.dp))
+                    }
                     End(R.drawable.ic_arrive, Tones.red, R.string.to, panel.to?.name ?: stringResource(R.string.search_to)) { model.openSearch(SearchFor.TO) }
                 }
             }
@@ -162,7 +175,16 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
         return
     }
     val transit by model.transit.collectAsStateWithLifecycle()
-    ModeBar(panel, transit, model::travel)
+    panel.along?.let { along ->
+        Row(Modifier.padding(start = Space.xl, end = Space.s), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.along_route), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            IconAction(R.drawable.ic_close, R.string.close) { model.along(null) }
+        }
+        KindRow(PlaceKind.onTheWay.sortedByDescending { it == along.kind }, along.kind, Modifier.padding(vertical = Space.s), model::along)
+        AlongList(model, along)
+        return
+    }
+    ModeBar(panel, transit && panel.stops.isEmpty(), model::travel)
     if (panel.mode == TravelMode.TRANSIT) { TransitSheet(model, panel); return }
     when (val routes = panel.routes) {
         Load.Idle -> Unit
@@ -180,6 +202,11 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
             ) {
                 AppIcon(R.drawable.ic_navigate); Text(stringResource(R.string.start), Modifier.padding(start = Space.s), style = MaterialTheme.typography.titleMedium)
             }
+            Row(Modifier.padding(start = Space.l, end = Space.s, top = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.along_route), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                TextButton({ model.openSearch(SearchFor.STOP) }) { Text(stringResource(R.string.add_stop)) }
+            }
+            KindRow(PlaceKind.onTheWay, null, onKind = model::along)
             HorizontalDivider(Modifier.padding(top = Space.m))
             val steps = routes.value.getOrNull(panel.selected)?.steps.orEmpty()
             LazyColumn(Modifier.weight(1f)) {
@@ -196,6 +223,23 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
                 }
             }
         }
+    }
+}
+
+/** Places close to the route: touching one makes it a stop. */
+@Composable
+private fun ColumnScope.AlongList(model: MainViewModel, along: Along) = when (val places = along.places) {
+    is Load.Failed -> ProblemMessage(places.problem, Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { model.along(along.kind) }
+    is Load.Ready ->
+        if (places.value.isEmpty()) Message(along.kind.icon, stringResource(R.string.nothing_along))
+        else LazyColumn(Modifier.weight(1f)) {
+            items(places.value) { p ->
+                val far = stringResource(R.string.along_detail, distanceText(p.meters), if (p.detourSeconds < 30) stringResource(R.string.no_detour) else stringResource(R.string.detour, durationText(p.detourSeconds)))
+                Entry(along.kind.icon, p.place.name, listOf(far, p.place.detail).filter { it.isNotEmpty() }.joinToString("\n"), along.kind.tone, { AppIcon(R.drawable.ic_zoom_in, description = stringResource(R.string.add_stop)) }) { model.addStop(p.place) }
+            }
+        }
+    else -> Row(Modifier.padding(Space.xl), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(24.dp)); Text(stringResource(R.string.searching_along), Modifier.padding(start = Space.l))
     }
 }
 

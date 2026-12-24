@@ -32,6 +32,7 @@ components:
     limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 20, default: 10}}
     lang: {name: lang, in: query, schema: {type: string, pattern: "^[a-z]{2}$"}}
   schemas:
+    Kind: {type: string, enum: [fuel, charging, atm, bank, hotel, restaurant, cafe, supermarket, bakery, pharmacy, hospital, parking, toilets]}
     Spot:
       type: object
       required: [lat, lon]
@@ -150,6 +151,21 @@ paths:
         - {$ref: "#/components/parameters/limit"}
         - {$ref: "#/components/parameters/lang"}
       responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/nearby:
+    get:
+      summary: Places of one kind around a point, the nearest first (Photon GeoJSON)
+      parameters:
+        - {name: kind, in: query, required: true, schema: {$ref: "#/components/schemas/Kind"}}
+        - {$ref: "#/components/parameters/lat"}
+        - {$ref: "#/components/parameters/lon"}
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/lang"}
+      responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/along:
+    post:
+      summary: At most 10 places of one kind close to a route, in the order they are met. Each one has along_meters and detour_seconds
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [kind, costing, points], properties: {kind: {$ref: "#/components/schemas/Kind"}, costing: {enum: [auto, bicycle, pedestrian]}, lang: {type: string}, points: {type: array, minItems: 2, maxItems: 3000, items: {type: array, description: "[latitude, longitude]", items: {type: number}}}}}}}}
+      responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
   /api/v1/route:
     post:
       summary: Compute a route (Valhalla request and answer; format=osrm is supported)
@@ -191,10 +207,10 @@ paths:
     get:
       summary: Chosen map and progress of its preparation
       responses:
-        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {state: {type: string, enum: [choose, preparing, ready, failed]}, region: {type: string}, name: {type: string}, fixed: {type: boolean, description: Set by REGION on the server}, step: {type: integer, description: "1 map download, 2 map drawing, 3 address download, 4 address index"}, done: {type: integer}, total: {type: integer}, error: {type: string}, map_ready: {type: boolean}, can_choose: {type: boolean}, free: {type: integer, description: Free bytes on the server}}}}}}
+        "200": {description: OK, content: {application/json: {schema: {type: object, properties: {state: {type: string, enum: [choose, preparing, ready, failed]}, region: {type: string}, name: {type: string}, step: {type: integer, description: "1 map download, 2 map drawing, 3 address download, 4 address index"}, done: {type: integer}, total: {type: integer}, error: {type: string}, map_ready: {type: boolean}, can_choose: {type: boolean}, free: {type: integer, description: Free bytes on the server}}}}}}
         default: {$ref: "#/components/responses/Error"}
     put:
-      summary: Choose the map of the server. First person only; 409 when REGION is set
+      summary: Choose the map of the server. First person only. It replaces the one of REGION
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [region], properties: {region: {type: string}}}}}}
       responses:
         "204": {description: Preparation will start}

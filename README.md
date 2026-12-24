@@ -47,7 +47,8 @@ The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](doc
 | | Now | Later |
 |---|---|---|
 | Vector map, light and dark | yes | |
-| Address and place search | yes | |
+| Address and place search, by kind, nearby and along a route | yes | |
+| Stops on the way | yes | |
 | Routes by car, bicycle and on foot, alternatives, guidance with voice | yes | stops (0.3) |
 | New route only after 8 s more than 40 m away | yes | |
 | Saved places, optional sync, export and import | yes | |
