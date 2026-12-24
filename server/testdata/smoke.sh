@@ -18,6 +18,7 @@ REGION=custom
 REGION_PBF_URL=https://download.geofabrik.de/europe/monaco-latest.osm.pbf
 REGION_ADDRESSES_URL=http://samples/addresses.jsonl.zst
 REGION_OUTLINE_URL=http://samples/monaco.poly
+TRANSIT_FEEDS=http://samples/gtfs.zip
 SAMPLES=$here
 ENV
 compose() { docker compose -p equusmap-smoke --project-directory "$dir" -f "$dir/docker-compose.yml" -f "$here/compose.smoke.yml" "$@"; }
@@ -27,7 +28,7 @@ finish() {
     curl -s -m 5 "$url/api/v1/health" || true
     df -h / | tail -1
     compose ps -a
-    for service in prepare photon valhalla api samples; do
+    for service in prepare photon valhalla transit api samples; do
       compose logs --no-color --tail 15 $service > "$dir/log" 2>&1 || true
       cat "$dir/log"
       # Shows the end of each log on the run page, readable without an account.
@@ -67,6 +68,8 @@ has "style" "$(get "$url/map/styles/dark.json")" "pmtiles://$url/map/region.pmti
 has "address" "$(get -G --data-urlencode "q=7 avenue de la costa" "$url/api/v1/search")" '"housenumber":"7"'
 has "reverse" "$(get "$url/api/v1/reverse?lat=43.7396&lon=7.4273")" Monaco
 has "route" "$(get "$url/api/v1/route" -d '{"locations":[{"lat":43.731234,"lon":7.414321},{"lat":43.7401,"lon":7.4269}],"costing":"auto","format":"osrm","banner_instructions":true}')" bannerInstructions
+for _ in $(seq 60); do curl -s "$url/api/v1/health" | grep -q '"transit":true' && break; sleep 2; done
+has "public transport" "$(get "$url/api/v1/transit" -d '{"from":{"lat":43.7312,"lon":7.4143},"to":{"lat":43.7401,"lon":7.4269}}')" '"displayName":"T1"'
 has "favorites" "$(get "$url/api/v1/favorites/sync" -d '{"since":0,"changes":[{"id":"home","data":{"name":"Home"}}]}')" '"rev":1'
 area='{"west":7.40,"south":43.72,"east":7.44,"north":43.75}'
 id=$(get "$url/api/v1/offline" -d "$area" | sed 's/.*"id":"\([^"]*\)".*/\1/')

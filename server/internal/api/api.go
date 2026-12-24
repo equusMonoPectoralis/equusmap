@@ -30,8 +30,8 @@ const APIVersion = 1
 var styles embed.FS
 
 type Config struct {
-	Version, DataDir, RoutingDir, FontsDir, PublicURL, PhotonURL, ValhallaURL string
-	HistoryEnabled                                                            bool
+	Version, DataDir, RoutingDir, FontsDir, PublicURL, PhotonURL, ValhallaURL, TransitURL string
+	HistoryEnabled                                                                        bool
 }
 
 type server struct {
@@ -62,6 +62,7 @@ func New(cfg Config, db *store.Store, log *slog.Logger) http.Handler {
 		"GET /api/v1/search":              s.search,
 		"GET /api/v1/reverse":             s.reverse,
 		"POST /api/v1/route":              s.route,
+		"POST /api/v1/transit":            s.transit,
 		"GET /api/v1/region":              s.region,
 		"GET /api/v1/setup":               s.setupState,
 		"PUT /api/v1/setup":               s.choose,
@@ -167,10 +168,11 @@ func (s *server) up(ctx context.Context, u string) bool {
 }
 
 func (s *server) health(w http.ResponseWriter, r *http.Request) {
-	var search, routing bool
+	var search, routing, transit bool
 	var wg sync.WaitGroup
 	wg.Go(func() { search = s.up(r.Context(), s.cfg.PhotonURL+"/status") })
 	wg.Go(func() { routing = s.up(r.Context(), s.cfg.ValhallaURL+"/status") })
+	wg.Go(func() { transit = s.hasTransit() && s.up(r.Context(), s.cfg.TransitURL+"/api/v1/health") })
 	wg.Wait()
 	_, err := os.Stat(s.tilesPath())
 	status := "ok"
@@ -180,7 +182,7 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string]any{
 		"name": "equusmap", "status": status, "version": s.cfg.Version, "api_version": APIVersion,
 		"services": map[string]bool{"map": err == nil, "search": search, "routing": routing},
-		"features": map[string]bool{"history": s.cfg.HistoryEnabled},
+		"features": map[string]bool{"history": s.cfg.HistoryEnabled, "transit": transit},
 	})
 }
 

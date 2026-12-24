@@ -32,6 +32,10 @@ components:
     limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 20, default: 10}}
     lang: {name: lang, in: query, schema: {type: string, pattern: "^[a-z]{2}$"}}
   schemas:
+    Spot:
+      type: object
+      required: [lat, lon]
+      properties: {lat: {type: number}, lon: {type: number}}
     Error:
       type: object
       properties: {error: {type: object, properties: {code: {type: string}, message: {type: string}}}}
@@ -68,7 +72,7 @@ paths:
                   version: {type: string}
                   api_version: {type: integer}
                   services: {type: object, properties: {map: {type: boolean}, search: {type: boolean}, routing: {type: boolean}}}
-                  features: {type: object, properties: {history: {type: boolean}}}
+                  features: {type: object, properties: {history: {type: boolean}, transit: {type: boolean, description: The server has timetables}}}
   /api/v1/pair:
     post:
       summary: Exchange a pairing code for a device token
@@ -151,6 +155,26 @@ paths:
       summary: Compute a route (Valhalla request and answer; format=osrm is supported)
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses: {"200": {$ref: "#/components/responses/Json"}, default: {$ref: "#/components/responses/Error"}}
+  /api/v1/transit:
+    post:
+      summary: Journeys by public transport, at most 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to]
+              properties:
+                from: {$ref: "#/components/schemas/Spot"}
+                to: {$ref: "#/components/schemas/Spot"}
+                time: {type: string, format: date-time, description: Now if absent}
+                arrive: {type: boolean, description: The time is the one of arrival}
+                language: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/Json"}
+        "404": {description: No timetable on this server (code no_transit)}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/region:
     get:
       summary: Bounds of the map

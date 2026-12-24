@@ -11,7 +11,8 @@ If the server has no map yet, the app shows the world. Choose a region by touchi
 ## Use
 
 - **Search** at the top. Long press the map for any other point.
-- **Directions** shows the fastest route and its alternatives. Tap one on the map or in the list. Car, bicycle and on foot are compared, each with its time; the app remembers your last choice.
+- **Directions** shows the fastest route and its alternatives. Tap one on the map or in the list. Car, public transport, bicycle and on foot are compared, each with its time; the app remembers your last choice.
+- **Public transport** appears when your server has the timetables of your region. Each journey shows its lines in their colours, the walks, the changes and the stops. Tap the clock to leave or arrive at another time, up to 6 days ahead. These are planned times: delays and strikes are not known, and there is no guidance during the journey.
 - **Start** guides you, also with the screen off. The voice is the one installed on the phone; if there is no offline voice, the app says so and guides on screen.
 - **Links** `geo:` from other apps open here.
 
@@ -32,7 +33,7 @@ Android Auto hides apps that do not come from Google Play. Once, on the phone:
 
 Settings, then **Offline maps**, then **Add an area**. The frame shows what is kept, with its size. You can also keep the whole region of your server.
 
-When your server does not answer, the app says "Offline" and uses these areas by itself: map, search, routes, guidance and rerouting. It goes back to the server when it answers again. Without the server, the search needs the right spelling, and a route must start and end inside the same area.
+When your server does not answer, the app says "Offline" and uses these areas by itself: map, search, routes, guidance and rerouting. It goes back to the server when it answers again. Without the server, the search needs the right spelling, and a route must start and end inside the same area. Public transport needs the server.
 
 A download goes on in the background and can be resumed. "Tap to update" appears when your server has newer data.
 
@@ -51,4 +52,4 @@ Settings can erase the phone's data or the server's. Android backups do not incl
 
 ## Limits
 
-No public transport yet, English only, no traffic, no speed limits.
+English only, no traffic, no speed limits. Public transport without live delays.

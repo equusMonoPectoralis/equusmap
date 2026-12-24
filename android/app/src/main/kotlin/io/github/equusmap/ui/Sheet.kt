@@ -64,9 +64,9 @@ fun AppSheet(key: Any, wide: Boolean, header: Int, initial: SheetHeight, onCover
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val total = constraints.maxHeight.toFloat()
         val state = remember(key) { AnchoredDraggableState(initial) }
-        val anchors = remember(total, density) {
+        val anchors = remember(total, density, header) {
             DraggableAnchors {
-                SheetHeight.FULL at total * 0.1f
+                SheetHeight.FULL at (header + with(density) { Space.s.toPx() }).coerceIn(total * 0.1f, total * 0.5f - 1)
                 SheetHeight.HALF at total * 0.5f
                 SheetHeight.SUMMARY at (total - with(density) { (232.dp * density.fontScale.coerceAtLeast(1f)).toPx() }).coerceAtLeast(total * 0.5f + 1)
             }

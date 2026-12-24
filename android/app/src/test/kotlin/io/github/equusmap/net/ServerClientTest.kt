@@ -131,7 +131,7 @@ class ServerClientTest {
     }
 
     @Test fun `the engine is asked for the chosen way of travelling`() {
-        val asked = io.github.equusmap.data.TravelMode.entries.map { routeRequest(Point(1.0, 2.0), Point(3.0, 4.0), it, "en", 0)["costing"].toString() }
+        val asked = io.github.equusmap.data.TravelMode.entries.filter { it != io.github.equusmap.data.TravelMode.TRANSIT }.map { routeRequest(Point(1.0, 2.0), Point(3.0, 4.0), it, "en", 0)["costing"].toString() }
         assertEquals(listOf("\"auto\"", "\"bicycle\"", "\"pedestrian\""), asked)
     }
 

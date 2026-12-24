@@ -208,6 +208,7 @@ func serve(ctx context.Context) error {
 				Version: version, DataDir: dataDir(), RoutingDir: env("ROUTING_DIR", "/routing"), FontsDir: env("FONTS_DIR", "/app/fonts"), PublicURL: publicURL,
 				PhotonURL:      env("PHOTON_URL", "http://photon:2322"),
 				ValhallaURL:    env("VALHALLA_URL", "http://valhalla:8002"),
+				TransitURL:     env("TRANSIT_URL", "http://transit:8080"),
 				HistoryEnabled: env("HISTORY_ENABLED", "false") == "true",
 			}, db, log),
 			ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute,
@@ -268,6 +269,7 @@ func prepareData(ctx context.Context, args []string) error {
 	}
 	c := prepare.Config{
 		Region: r, DataDir: dataDir(), RoutingDir: env("ROUTING_DIR", "/routing"), PhotonDir: env("PHOTON_DIR", "/photon"),
+		TransitDir: env("TRANSIT_DIR", "/transit"), Transit: env("TRANSIT", "true") == "true", TransitFeeds: strings.Fields(os.Getenv("TRANSIT_FEEDS")),
 		PlanetilerJar: env("PLANETILER_JAR", "/app/planetiler.jar"), PhotonJar: env("PHOTON_JAR", "/app/photon.jar"),
 		ToolVersion: env("MAP_TOOL_VERSION", "unknown"), Memory: env("PREPARE_MEMORY", "2g"),
 		Languages: env("SEARCH_LANGUAGES", "en,fr,de"), Update: *update, Log: logger(),

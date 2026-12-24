@@ -169,6 +169,8 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
     /** Raw OSRM answer of the routing engine. */
     suspend fun route(body: JsonObject): String = post("api/v1/route", body.toString())
 
+    suspend fun journeys(body: JsonObject): Journeys = decode(post("api/v1/transit", body.toString()))
+
     private fun bounds(path: String, b: Region) = url(path).newBuilder()
         .addQueryParameter("west", "${b.west}").addQueryParameter("south", "${b.south}")
         .addQueryParameter("east", "${b.east}").addQueryParameter("north", "${b.north}").build()

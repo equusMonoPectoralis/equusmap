@@ -32,7 +32,8 @@ data class Trip(val id: String, val startedAt: Long, val endedAt: Long, val dest
 data class MapOptions(val places: Boolean = true, val buildings3d: Boolean = false)
 
 /** [costing] is the name the routing engine gives to it. */
-enum class TravelMode(val costing: String) { CAR("auto"), BIKE("bicycle"), WALK("pedestrian") }
+/** [costing] is the name for the routing engine; empty for public transport, which has its own. */
+enum class TravelMode(val costing: String) { CAR("auto"), BIKE("bicycle"), WALK("pedestrian"), TRANSIT("") }
 
 enum class ThemeChoice { SYSTEM, LIGHT, DARK }
 

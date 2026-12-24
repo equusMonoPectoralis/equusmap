@@ -32,6 +32,9 @@ type Region struct{ PBF, Addresses, Outline string }
 type Config struct {
 	Region
 	DataDir, RoutingDir, PhotonDir string
+	TransitDir                     string // none without public transport
+	Transit                        bool
+	TransitFeeds                   []string // more timetables than the known ones
 	PlanetilerJar, PhotonJar       string
 	ToolVersion                    string
 	Memory                         string // Java heap, for example 4g
@@ -95,13 +98,8 @@ func Run(ctx context.Context, c Config) error {
 		}
 	}
 	// The routing engine rebuilds its roads when this text changes.
-	if b, _ := os.ReadFile(ready); string(b) != st.PBF {
-		if err := os.WriteFile(ready+".tmp", []byte(st.PBF), 0o644); err != nil {
-			return err
-		}
-		if err := os.Rename(ready+".tmp", ready); err != nil {
-			return err
-		}
+	if err := replaceFile(ready, st.PBF); err != nil {
+		return err
 	}
 
 	if key := st.PBF + " " + c.ToolVersion; st.Map != key || !exists(mapFile) {
@@ -134,8 +132,25 @@ func Run(ctx context.Context, c Config) error {
 			}
 		}
 	}
+	if c.TransitDir != "" {
+		// Everything else works without timetables.
+		if err := updateTimetables(ctx, c, st.PBF); err != nil {
+			c.Log.Warn("timetables not updated", "error", err)
+		}
+	}
 	c.Log.Info("all data is ready")
 	return nil
+}
+
+// replaceFile writes a short text at once, so that no other container reads half of it.
+func replaceFile(path, text string) error {
+	if b, err := os.ReadFile(path); err == nil && string(b) == text {
+		return nil
+	}
+	if err := os.WriteFile(path+".tmp", []byte(text), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -177,9 +192,14 @@ func remoteMD5(ctx context.Context, url string) (string, error) {
 	return f[0], nil
 }
 
-// download resumes a partial file, checks its MD5 sum, then moves it in place.
+// download resumes a partial file, checks its MD5 sum if there is one, then moves it in place.
 func download(ctx context.Context, c Config, step int, url, dest, sum string) error {
-	part := dest + "." + sum[:8] + ".part"
+	part := dest + ".part"
+	if sum != "" {
+		part = dest + "." + sum[:8] + ".part"
+	} else if err := os.Remove(part); err != nil && !errors.Is(err, os.ErrNotExist) { // maybe of another version
+		return err
+	}
 	var err error
 	for try := range 5 {
 		if try > 0 {
@@ -199,6 +219,9 @@ func download(ctx context.Context, c Config, step int, url, dest, sum string) er
 	}
 	if err != nil {
 		return err
+	}
+	if sum == "" {
+		return os.Rename(part, dest)
 	}
 	f, err := os.Open(part)
 	if err != nil {
@@ -290,13 +313,8 @@ func buildAddresses(ctx context.Context, c Config, sum, index, places string) er
 	}
 	var area Outline
 	if c.Outline != "" {
-		res, err := get(ctx, c.Outline, 0)
-		if err != nil {
-			return err
-		}
-		area, err = ParseOutline(res.Body)
-		res.Body.Close()
-		if err != nil {
+		var err error
+		if area, err = remoteOutline(ctx, c.Outline); err != nil {
 			return err
 		}
 	}
@@ -370,6 +388,15 @@ func (r *reading) Read(b []byte) (int, error) {
 
 // Outline is a list of rings; a point is inside when it is in an odd number of them.
 type Outline [][][2]float64
+
+func remoteOutline(ctx context.Context, url string) (Outline, error) {
+	res, err := get(ctx, url, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	return ParseOutline(res.Body)
+}
 
 // ParseOutline reads the Osmosis polygon format used by Geofabrik.
 func ParseOutline(r io.Reader) (Outline, error) {

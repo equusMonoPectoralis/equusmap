@@ -160,6 +160,35 @@
     <string name="downloading_area">Offline map: %1$s</string>
     <string name="resume">Resume</string>
 
+    <string name="mode_transit">Public transport</string>
+    <string name="computing_journeys">Looking for journeys…</string>
+    <string name="no_journey">No journey by public transport at this time.</string>
+    <string name="change_time">Change the time</string>
+    <string name="planned_times">Planned times, without delays or strikes.</string>
+    <string name="timetables_from">Timetables: %1$s</string>
+    <string name="from_to_time">%1$s – %2$s</string>
+    <string name="licences">Licences</string>
+    <string name="direct">Direct</string>
+    <plurals name="changes"><item quantity="one">%1$d change</item><item quantity="other">%1$d changes</item></plurals>
+    <plurals name="stops"><item quantity="one">%1$d stop</item><item quantity="other">%1$d stops</item></plurals>
+    <string name="towards">towards %1$s</string>
+    <string name="stop_track">%1$s, platform %2$s</string>
+    <string name="walk_for">Walk %1$s (%2$s)</string>
+    <string name="vehicle_bus">Bus</string>
+    <string name="vehicle_tram">Tram</string>
+    <string name="vehicle_subway">Metro</string>
+    <string name="vehicle_train">Train</string>
+    <string name="vehicle_ferry">Boat</string>
+    <string name="vehicle_cable">Cable car</string>
+    <string name="when_title">When?</string>
+    <string name="leave_now">Leave now</string>
+    <string name="leave_at">Leave at</string>
+    <string name="arrive_by">Arrive by</string>
+    <string name="leave_at_time">Leave at %1$s</string>
+    <string name="arrive_by_time">Arrive by %1$s</string>
+    <string name="today">Today</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="ok">OK</string>
     <string name="mode_car">Car</string>
     <string name="mode_bike">Bicycle</string>
     <string name="mode_walk">On foot</string>

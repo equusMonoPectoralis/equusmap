@@ -3,7 +3,6 @@ package prepare
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -98,6 +97,9 @@ func Watch(ctx context.Context, c Config, name string) error {
 			}
 		}
 	}
+	// What is already ready: looking for newer timetables is then done without a word.
+	var ready Choice
+	refreshed := false
 	for ctx.Err() == nil {
 		current := choice()
 		run, status := c, Status{Region: name, Name: name, Fixed: fixed}
@@ -115,8 +117,12 @@ func Watch(ctx context.Context, c Config, name string) error {
 			status.Region, status.Name = r.ID, r.Name
 		}
 		status.State = StatePreparing
+		quiet := refreshed && ready == current
 		last := time.Time{}
 		run.Report = func(step int, done, total int64) {
+			if quiet {
+				return
+			}
 			if step == status.Step && time.Since(last) < time.Second {
 				return
 			}
@@ -139,12 +145,13 @@ func Watch(ctx context.Context, c Config, name string) error {
 			continue
 		}
 		status.State, status.Step, status.Done, status.Total = StateReady, 0, 0, 0
-		limit := time.Duration(0)
+		ready, refreshed = current, err == nil
+		limit := timetableCheck
 		if err != nil {
 			c.Log.Error("preparation failed", "error", err, "retry_in", retryAfter)
 			status.State, status.Error, limit = StateFailed, err.Error(), retryAfter
 		}
-		if err := errors.Join(writeJSON(statusPath(c.DataDir), status)); err != nil {
+		if err := writeJSON(statusPath(c.DataDir), status); err != nil {
 			return err
 		}
 		wait(ctx, current, limit)

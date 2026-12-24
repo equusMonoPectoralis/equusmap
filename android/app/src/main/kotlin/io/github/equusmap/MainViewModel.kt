@@ -18,7 +18,9 @@ import io.github.equusmap.map.PhoneLocation
 import io.github.equusmap.net.Health
 import io.github.equusmap.net.MapRegion
 import io.github.equusmap.net.PairLink
+import io.github.equusmap.net.Journeys
 import io.github.equusmap.net.Point
+import io.github.equusmap.net.TravelTime
 import io.github.equusmap.net.Problem
 import io.github.equusmap.net.Region
 import io.github.equusmap.net.ServerClient
@@ -52,6 +54,13 @@ sealed interface Load<out T> {
     data class Failed(val problem: Problem) : Load<Nothing>
 }
 
+inline fun <T, R> Load<T>.map(change: (T) -> R): Load<R> = when (this) {
+    is Load.Ready -> Load.Ready(change(value))
+    is Load.Failed -> this
+    Load.Loading -> Load.Loading
+    Load.Idle -> Load.Idle
+}
+
 /** Which field a search result fills. */
 enum class SearchFor { EXPLORE, FROM, TO, HOME, WORK }
 
@@ -66,6 +75,8 @@ sealed interface Panel {
         val mode: TravelMode,
         val byMode: Map<TravelMode, Load<List<Route>>> = emptyMap(),
         val selected: Int = 0,
+        val journeys: Load<Journeys> = Load.Idle,
+        val time: TravelTime = TravelTime(),
     ) : Panel {
         val routes: Load<List<Route>> get() = byMode[mode] ?: Load.Idle
     }
@@ -100,6 +111,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var client: ServerClient? = null
         private set
     val offline: StateFlow<Boolean> = backend.offline
+    val transit: StateFlow<Boolean> = backend.transit
     val areas: StateFlow<List<Area>> = backend.areas.list
     private val serverSetup = MutableStateFlow<Setup?>(null)
 
@@ -127,7 +139,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
         }
         // What an older or missing server could not tell is asked again once it answers.
-        viewModelScope.launch { offline.drop(1).collect { away -> if (!away && client != null) loadRegion() } }
+        viewModelScope.launch { offline.drop(1).collect { away -> if (!away && client != null) { loadRegion(); retryRoutes() } } }
+        // The timetables became known, or went away, while a route was on the screen.
+        viewModelScope.launch {
+            transit.collect { on ->
+                val p = state.value.panel as? Panel.Directions ?: return@collect
+                if (on && p.journeys == Load.Idle) computeRoute() else if (!on && p.mode == TravelMode.TRANSIT) showMode(TravelMode.CAR)
+            }
+        }
         // Open the map where the user is, when that is already allowed.
         if (phone.allowed && phone.enabled) follow(true)
     }
@@ -351,7 +370,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Routes
 
     fun directions(from: Place?, to: Place?) {
-        show(Panel.Directions(from, to, data.value.travelMode))
+        val time = (state.value.panel as? Panel.Directions)?.time ?: TravelTime()
+        show(Panel.Directions(from, to, data.value.travelMode.takeIf { it != TravelMode.TRANSIT || transit.value } ?: TravelMode.CAR, time = time))
         if (to == null) openSearch(SearchFor.TO) else computeRoute()
     }
 
@@ -365,7 +385,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun travel(mode: TravelMode) {
         store.update { it.copy(travelMode = mode) }
+        showMode(mode)
+    }
+
+    private fun showMode(mode: TravelMode) =
         ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(mode = mode, selected = 0)) } ?: s }
+
+    fun travelAt(time: TravelTime) {
+        ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(time = time)) } ?: s }
+        computeRoute()
     }
 
     fun select(index: Int) = ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(selected = index)) } ?: s }
@@ -378,11 +406,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ui.update { it.copy(waitingForPosition = from == null) }
         if (from == null) return
         // All at once, the chosen one first: the times can be compared and changing is immediate.
-        routeJobs = TravelMode.entries.sortedByDescending { it == p.mode }.map { mode ->
+        routeJobs = TravelMode.entries.filter { it != TravelMode.TRANSIT }.sortedByDescending { it == p.mode }.map { mode ->
             run<List<Route>>({ load ->
                 ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(byMode = it.byMode + (mode to load), selected = 0)) } ?: s }
             }) { backend.routes(from, Point(to.lat, to.lon), mode, language) }
-        }
+        } + listOfNotNull(
+            if (!transit.value) null else run<Journeys>({ load ->
+                ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(journeys = load, selected = 0)) } ?: s }
+            }) { backend.journeys(from, Point(to.lat, to.lon), p.time, language) },
+        )
+    }
+
+    /** The server is back: what it could not answer is asked again. */
+    private fun retryRoutes() {
+        val p = state.value.panel as? Panel.Directions ?: return
+        if ((p.byMode.values + p.journeys).any { it == Load.Failed(Problem.UNREACHABLE) }) computeRoute()
     }
 
     fun navigate() {

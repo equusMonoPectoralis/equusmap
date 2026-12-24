@@ -5,9 +5,9 @@
 | Region | Disk | Memory while preparing | Memory at rest | Preparation |
 |---|---|---|---|---|
 | Monaco | 0.9 GB of data | 2 GB allowed by default | about 0.45 GB | under 1 min + download |
-| Île-de-France | 2.7 GB of data, more while preparing | 4.5 GB for `prepare`, 1.6 GB for `valhalla` | about 0.65 GB | about 5 min + download |
+| Île-de-France | 2.7 GB of data, 1.1 GB of timetables, more while preparing | 4.5 GB for `prepare`, 1.6 GB for `valhalla`, 3.2 GB for `transit` | about 0.65 GB, 2 GB with public transport | about 5 min + download |
 
-Add 1.1 GB for the images. Measured on a Ryzen 9 5900X with, for Île-de-France, `PREPARE_MEMORY=4g` and `ROUTING_THREADS=8`. A small server takes longer. The address download (1.6 GB, about 17 minutes from its public source) is not counted. France as a whole has not been measured.
+Add 1.3 GB for the images. Measured on a Ryzen 9 5900X with, for Île-de-France, `PREPARE_MEMORY=4g` and `ROUTING_THREADS=8`. A small server takes longer. The address download (1.6 GB, about 17 minutes from its public source) is not counted. France as a whole has not been measured.
 
 The image is built for x86-64 and ARM64; ARM64 has not been tested yet.
 
@@ -38,9 +38,21 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 | `REGION_NAME`, `REGION_PBF_URL`, `REGION_ADDRESSES_URL`, `REGION_OUTLINE_URL` | For `custom`: name shown in the app, OpenStreetMap extract (.osm.pbf), [Photon dump](https://download1.graphhopper.com/public/) of the country (.jsonl.zst), Geofabrik outline (.poly) |
 | `SEARCH_LANGUAGES` | Languages of place names |
 | `PREPARE_MEMORY`, `PHOTON_MEMORY`, `ROUTING_THREADS` | Memory and processors |
+| `TRANSIT` | `false` turns public transport off and frees its memory |
+| `TRANSIT_FEEDS` | Addresses of more timetables (GTFS, .zip), separated by spaces |
 | `HISTORY_ENABLED` | Accept the trips of phones that opted in. Off by default |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` |
 | `EQUUSMAP_VERSION` | Pin a version to choose when you update |
+
+## Public transport
+
+The server knows 2,727 open timetables, from the [Mobility Database](https://mobilitydatabase.org). It takes those whose centre is inside your region, and looks for new ones every three days by itself. Where there are none, the app does not show public transport.
+
+- With `REGION=custom`, the region is the one of `REGION_OUTLINE_URL`. Without it, only `TRANSIT_FEEDS` is used.
+- A network larger than your region, such as national trains, is not taken by itself: add its address to `TRANSIT_FEEDS`.
+- Networks that ask for an account or a key are not in the list.
+
+`docker compose logs prepare transit` shows what was found.
 
 ## Connect a phone
 
@@ -156,6 +168,7 @@ docker compose start api
 | The app says the server is preparing | `docker compose logs -f prepare` |
 | `prepare` stops without a message | Not enough memory: raise `PREPARE_MEMORY`, or free some |
 | Every service at once | `docker compose ps` shows which one is not healthy |
+| No public transport in the app | `docker compose logs prepare transit`. Maybe no open timetable, or not enough memory |
 | Address unknown | OpenStreetMap may not have it: [add it](https://www.openstreetmap.org) |
 
 Logs hold the route name, status and duration. Never a search, position or token.

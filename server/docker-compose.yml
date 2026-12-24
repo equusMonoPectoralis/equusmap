@@ -34,8 +34,10 @@ services:
       REGION_ADDRESSES_URL: ${REGION_ADDRESSES_URL:-}
       REGION_OUTLINE_URL: ${REGION_OUTLINE_URL:-}
       PREPARE_MEMORY: ${PREPARE_MEMORY:-2g}
+      TRANSIT: ${TRANSIT:-true}
+      TRANSIT_FEEDS: ${TRANSIT_FEEDS:-}
       SEARCH_LANGUAGES: ${SEARCH_LANGUAGES:-en,fr,de}
-    volumes: ["data:/data", "routing:/routing", "photon:/photon"]
+    volumes: ["data:/data", "routing:/routing", "photon:/photon", "transit:/transit"]
 
   photon:
     <<: *server
@@ -84,6 +86,39 @@ services:
       timeout: 6s
       start_period: 6h
 
+  # Public transport, where timetables are open. Waits without using memory elsewhere.
+  transit:
+    image: ghcr.io/motis-project/motis:2.11.4
+    restart: unless-stopped
+    user: "1000:1000"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        # Serves the journeys, and builds them again when .ready names other timetables.
+        cd /transit; child=
+        stop() { [ -z "$$child" ] || { kill $$child 2>/dev/null; wait $$child; child=; }; }
+        trap 'stop; exit 0' TERM INT
+        while :; do
+          want=$$(cat .ready 2>/dev/null)
+          if [ -z "$$want" ]; then
+            stop; rm -rf data
+          elif [ "$$want" != "$$(cat data/.built 2>/dev/null)" ]; then
+            rm -rf next
+            if /motis import -c config.yml -d next > import.log 2>&1; then
+              echo "$$want" > next/.built; stop; rm -rf data; mv next data; echo "timetables ready"
+            else
+              echo "import failed, next try in 10 minutes:"; tail -n 5 import.log; sleep 600 & wait $$!
+            fi
+          fi
+          if [ -z "$$child" ] && [ -f data/.built ]; then /motis server data & child=$$!; fi
+          [ -z "$$child" ] || kill -0 $$child 2>/dev/null || exit 1
+          sleep 10 & wait $$!
+        done
+    # nocopy: otherwise this image would take ownership of the new volume
+    volumes: ["transit:/transit:nocopy", "routing:/routing:ro,nocopy"]
+
   # Optional HTTPS for people without a reverse proxy: docker compose --profile https up -d
   caddy:
     image: caddy:2.11.9-alpine
@@ -97,4 +132,5 @@ volumes:
   data:
   routing:
   photon:
+  transit:
   caddy:

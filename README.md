@@ -8,9 +8,9 @@
 
 > **Young project.** Version 0.1 is not released yet: there is no Docker image or APK to download, so you build them. Do not rely on it as your only way to find your route.
 
-| Map | Place | Route | Navigation | Layers |
-|---|---|---|---|---|
-| ![Map](docs/images/map.webp) | ![Place](docs/images/place.webp) | ![Route](docs/images/route.webp) | ![Navigation](docs/images/navigation.webp) | ![Map layers](docs/images/layers.webp) |
+| Map | Place | Route | Public transport | Navigation | Layers |
+|---|---|---|---|---|---|
+| ![Map](docs/images/map.webp) | ![Place](docs/images/place.webp) | ![Route](docs/images/route.webp) | ![Public transport](docs/images/transit.webp) | ![Navigation](docs/images/navigation.webp) | ![Map layers](docs/images/layers.webp) |
 
 Your phone talks to your server and to nothing else. No Google Play Services, no account, no key, no telemetry.
 
@@ -53,7 +53,7 @@ The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](doc
 | Offline areas: map, search, routes, guidance | yes (0.2) | |
 | French | | 0.3 |
 | Restaurants, fuel and charging along the way | | 0.4 |
-| Public transport | | 0.5 |
+| Public transport, where timetables are open | yes | |
 
 ## How it works
 
@@ -63,6 +63,7 @@ flowchart LR
   API --> Map[(Map file)]
   API --> Photon[Photon: search]
   API --> Valhalla[Valhalla: routes]
+  API --> MOTIS[MOTIS: public transport]
 ```
 
 More in [Architecture](docs/ARCHITECTURE.md), the [API description](docs/openapi.yaml) and the [decisions](docs/adr).

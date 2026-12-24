@@ -4,11 +4,14 @@ Data
   OpenStreetMap contributors, ODbL 1.0 - https://www.openstreetmap.org/copyright
   OpenMapTiles schema, CC-BY 4.0 - https://openmaptiles.org
   Extracts and outlines by Geofabrik; address dumps by GraphHopper and komoot
+  Timetables of each network, listed by the Mobility Database (CC0 catalogue);
+  the app names the networks and their licences under the journeys
   Natural Earth, public domain; water polygons from osmdata.openstreetmap.de
 
 Server
   Planetiler, Apache-2.0        Photon, Apache-2.0
   Valhalla, MIT                 Caddy, Apache-2.0 (optional)
+  MOTIS, MIT
   Eclipse Temurin, GPL-2.0 with Classpath Exception
   Noto Sans, OFL 1.1            modernc.org/sqlite, BSD-3-Clause
   skip2/go-qrcode, MIT

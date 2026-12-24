@@ -23,7 +23,7 @@ ADD --chmod=644 --checksum=sha256:a89707c0045e4807b2a1180e132e68e108d998709f48b6
 COPY --from=fonts /fonts /app/fonts
 COPY --from=build /equusmap /usr/local/bin/equusmap
 # Named volumes inherit this ownership, so nothing runs as root.
-RUN mkdir -p /data /routing /photon && chown 1000:1000 /data /routing /photon
+RUN mkdir -p /data /routing /photon /transit && chown 1000:1000 /data /routing /photon /transit
 USER 1000:1000
 WORKDIR /tmp
 EXPOSE 8080

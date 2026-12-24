@@ -41,6 +41,7 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -54,6 +55,9 @@ import org.maplibre.geojson.Polygon
 
 /** How the camera moves with the phone. */
 enum class Tracking { NONE, NORTH, DRIVING }
+
+/** Part of a journey by public transport, in the colour of its line. */
+data class MapLeg(val points: List<Point>, val color: String?, val onFoot: Boolean)
 
 /** What the map must show. The map never decides anything by itself. */
 data class MapContent(
@@ -71,6 +75,7 @@ data class MapContent(
     val pin: Point? = null,
     val routes: List<List<Point>> = emptyList(),
     val selected: Int = 0,
+    val legs: List<MapLeg> = emptyList(),
     val location: Location? = null,
     val tracking: Tracking = Tracking.NONE,
     /** Each new value shows the whole route once. */
@@ -191,13 +196,13 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
             }
         }
     }
-    val finish = content.routes.isNotEmpty()
+    val finish = content.routes.isNotEmpty() || content.legs.isNotEmpty()
     LaunchedEffect(ready, content.pin, finish, content.top, content.bottom, content.start) {
         ready.getSourceAs<GeoJsonSource>(PIN)?.setGeoJson(
             FeatureCollection.fromFeatures(listOfNotNull(content.pin?.let { Feature.fromGeometry(it.geo()).apply { addStringProperty("icon", if (finish) FINISH else PIN) } })),
         )
         val pin = content.pin
-        if (pin != null && content.routes.isEmpty()) {
+        if (pin != null && !finish) {
             m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(pin.lat, pin.lon), maxOf(m.cameraPosition.zoom, 15.0)))
         }
     }
@@ -210,8 +215,19 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         }
         ready.getSourceAs<GeoJsonSource>(ROUTES)?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
-    LaunchedEffect(ready, content.routes, content.overview, content.top, content.bottom, content.start) {
-        val all = content.routes.flatten()
+    LaunchedEffect(ready, content.legs) {
+        val features = content.legs.flatMap { leg ->
+            val color = leg.color ?: RouteColors.selected(content.dark)
+            val line = Feature.fromGeometry(LineString.fromLngLats(leg.points.map { it.geo() })).apply {
+                addStringProperty("kind", if (leg.onFoot) "walk" else "ride"); addStringProperty("color", color)
+            }
+            val ends = if (leg.onFoot) emptyList() else listOf(leg.points.first(), leg.points.last())
+            listOf(line) + ends.map { p -> Feature.fromGeometry(p.geo()).apply { addStringProperty("kind", "stop"); addStringProperty("color", color) } }
+        }
+        ready.getSourceAs<GeoJsonSource>(LEGS)?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+    LaunchedEffect(ready, content.routes, content.legs, content.overview, content.top, content.bottom, content.start) {
+        val all = content.routes.flatten() + content.legs.flatMap { it.points }
         if (all.size > 1 && content.tracking == Tracking.NONE) {
             val bounds = LatLngBounds.Builder().includes(all.map { LatLng(it.lat, it.lon) }).build()
             // This padding replaces the one of the map, so it must include what bars and sheets hide.
@@ -304,6 +320,7 @@ private fun BindLifecycle(view: MapView) {
 }
 
 private const val ROUTES = "app-routes"
+private const val LEGS = "app-legs"
 private const val PIN = "app-pin"
 private const val SHAPE = "app-shape"
 private const val FINISH = "app-finish"
@@ -325,6 +342,7 @@ private fun prepare(res: Resources, style: Style, dark: Boolean) {
     style.addLayer(FillLayer(SHAPE, SHAPE).withProperties(P.fillColor(RouteColors.selected(dark)), P.fillOpacity(0.25f)))
     style.addLayer(LineLayer("$SHAPE-line", SHAPE).withProperties(P.lineColor(RouteColors.selected(dark)), P.lineWidth(2.5f)))
     style.addSource(GeoJsonSource(ROUTES))
+    style.addSource(GeoJsonSource(LEGS))
     style.addSource(GeoJsonSource(PIN))
     val selected = Expression.get("selected")
     fun pick(on: String, off: String) = Expression.switchCase(selected, Expression.literal(on), Expression.literal(off))
@@ -338,8 +356,15 @@ private fun prepare(res: Resources, style: Style, dark: Boolean) {
     val line = LineLayer(ROUTES, ROUTES)
         .withProperties(order, P.lineColor(pick(RouteColors.selected(dark), RouteColors.alternative(dark))), width(0f), *round)
     val firstLabel = style.layers.firstOrNull { it is SymbolLayer }?.id
-    if (firstLabel != null) { style.addLayerBelow(outline, firstLabel); style.addLayerBelow(line, firstLabel) }
-    else { style.addLayer(outline); style.addLayer(line) }
+    fun kind(name: String) = Expression.eq(Expression.get("kind"), Expression.literal(name))
+    val color = Expression.toColor(Expression.get("color"))
+    val walk = LineLayer("$LEGS-walk", LEGS).withFilter(kind("walk"))
+        .withProperties(P.lineColor(RouteColors.selected(dark)), P.lineWidth(6f), P.lineDasharray(arrayOf(0.01f, 1.6f)), *round)
+    val edge = LineLayer("$LEGS-edge", LEGS).withFilter(kind("ride")).withProperties(P.lineColor(if (dark) "#FFFFFF" else "#2F3437"), width(3f), *round)
+    val ride = LineLayer(LEGS, LEGS).withFilter(kind("ride")).withProperties(P.lineColor(color), width(0f), *round)
+    val stops = CircleLayer("$LEGS-stops", LEGS).withFilter(kind("stop"))
+        .withProperties(P.circleColor("#FFFFFF"), P.circleRadius(5f), P.circleStrokeColor(color), P.circleStrokeWidth(3f))
+    for (layer in listOf(outline, line, walk, edge, ride, stops)) if (firstLabel != null) style.addLayerBelow(layer, firstLabel) else style.addLayer(layer)
     style.addImage(PIN, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_pin, null)))
     style.addImage(FINISH, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_finish, null)))
     style.addLayer(

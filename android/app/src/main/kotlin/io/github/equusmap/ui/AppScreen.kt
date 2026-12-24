@@ -83,9 +83,11 @@ import io.github.equusmap.SearchFor
 import io.github.equusmap.UiState
 import io.github.equusmap.data.AppData
 import io.github.equusmap.data.FavoriteKind
+import io.github.equusmap.data.TravelMode
 import io.github.equusmap.map.MapCanvas
 import io.github.equusmap.map.MapContent
 import io.github.equusmap.map.MapEvents
+import io.github.equusmap.map.MapLeg
 import io.github.equusmap.map.Tracking
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
@@ -165,6 +167,8 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
     val panel = state.panel
     val directions = panel as? Panel.Directions
     val routes = (directions?.routes as? Load.Ready)?.value.orEmpty()
+    val journey = directions?.takeIf { it.mode == TravelMode.TRANSIT }?.let { d -> (d.journeys as? Load.Ready)?.value?.journeys?.getOrNull(d.selected) }
+    val rides = remember(journey) { journey?.legs.orEmpty().map { MapLeg(it.points, it.paint, it.onFoot) }.filter { it.points.size > 1 } }
     val lines = remember(routes) { routes.map { r -> r.geometry.map { Point(it.lat, it.lng) } } }
     BackHandler(panel != Panel.None) {
         val to = directions?.to
@@ -183,6 +187,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp || (maxWidth > maxHeight && maxWidth >= 600.dp)
         val landscape = maxWidth > maxHeight
+        val tall = constraints.maxHeight * 0.52f
         guidance?.let { g ->
             var hidden by remember { mutableStateOf(0 to 0) }
             MapCanvas(
@@ -213,7 +218,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
         MapCanvas(
             MapContent(
                 style = style, dark = dark, options = data.mapOptions, region = (state.region as? Load.Ready)?.value,
-                pin = pin?.let { Point(it.lat, it.lon) }, routes = lines, selected = directions?.selected ?: 0,
+                pin = pin?.let { Point(it.lat, it.lon) }, routes = lines, selected = directions?.selected ?: 0, legs = rides,
                 location = position, tracking = if (state.following) Tracking.NORTH else Tracking.NONE,
                 top = header, compassTop = header + with(density) { 60.dp.roundToPx() }, bottom = bottom, start = start, end = WindowSide(left = false),
             ),
@@ -285,7 +290,8 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                         }
                     }
                 }
-                MapButton(R.drawable.ic_layers, R.string.layers, 48.dp) { layers = true }
+                // Not over an open sheet.
+                if (bottom <= tall) MapButton(R.drawable.ic_layers, R.string.layers, 48.dp) { layers = true }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())

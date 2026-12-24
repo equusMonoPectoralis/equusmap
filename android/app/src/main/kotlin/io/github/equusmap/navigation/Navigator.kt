@@ -214,7 +214,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private fun TravelMode.turnMeters(): UShort = when (this) {
         TravelMode.CAR -> 30u
         TravelMode.BIKE -> 20u
-        TravelMode.WALK -> 12u
+        TravelMode.WALK, TravelMode.TRANSIT -> 12u
     }
 
     private fun Route.line() = geometry.map { Point(it.lat, it.lng) }

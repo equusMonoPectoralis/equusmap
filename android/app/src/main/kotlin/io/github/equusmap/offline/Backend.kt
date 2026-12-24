@@ -5,14 +5,17 @@ import android.net.ConnectivityManager
 import android.net.Network
 import io.github.equusmap.data.Place
 import io.github.equusmap.data.TravelMode
+import io.github.equusmap.net.Journeys
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
 import io.github.equusmap.net.Region
 import io.github.equusmap.net.ServerClient
 import io.github.equusmap.net.ServerException
+import io.github.equusmap.net.TravelTime
 import io.github.equusmap.net.parseRoutes
 import io.github.equusmap.net.routeRequest
 import io.github.equusmap.net.routes
+import io.github.equusmap.net.transitRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +39,10 @@ class Backend(context: Context, val areas: Areas) {
 
     /** True while the server cannot be reached. */
     val offline: StateFlow<Boolean> = away.asStateFlow()
+    private val journeysKnown = MutableStateFlow(false)
+
+    /** Whether the server has timetables. */
+    val transit: StateFlow<Boolean> = journeysKnown.asStateFlow()
     private var probe: Job? = null
 
     var client: ServerClient? = null
@@ -43,6 +50,8 @@ class Backend(context: Context, val areas: Areas) {
             field = value
             value?.onFailure = { scope.launch { if (!away.value && checking?.isActive != true) checking = launch { check() } } }
             away.value = network.activeNetwork == null
+            journeysKnown.value = false
+            retry()
         }
 
     private val users = mutableSetOf<Any>()
@@ -83,7 +92,8 @@ class Backend(context: Context, val areas: Areas) {
     private suspend fun check() {
         val c = client ?: return
         try {
-            c.quick.health()
+            val health = c.quick.health()
+            journeysKnown.value = health.features["transit"] == true
             away.value = false
         } catch (e: ServerException) {
             if (e.problem == Problem.UNREACHABLE) lost()
@@ -116,6 +126,10 @@ class Backend(context: Context, val areas: Areas) {
         answer(areas.covering(from, to)?.let { { parseRoutes(areas.router(it).route(routeRequest(from, to, mode, language, alternatives, heading))) } }) {
             it.routes(from, to, mode, language, alternatives, heading)
         }
+
+    /** Only from the server: timetables are too large for a phone and change too often. */
+    suspend fun journeys(from: Point, to: Point, time: TravelTime, language: String): Journeys =
+        answer(null) { it.journeys(transitRequest(from, to, time, language)) }
 
     /** The map to draw: an address on the server, or the text of a style that only uses local files. */
     fun mapStyle(dark: Boolean, offline: Boolean, near: Point?): String? {

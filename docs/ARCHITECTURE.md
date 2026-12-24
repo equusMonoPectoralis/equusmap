@@ -8,6 +8,8 @@ flowchart LR
   API --> Map[(region.pmtiles)]
   API --> Photon[photon: addresses]
   API --> Valhalla[valhalla: routes]
+  API --> Transit[transit: journeys]
+  Prepare --> Transit
   Prepare[prepare] --> Map
   Prepare --> Photon
   Prepare --> Valhalla
@@ -19,6 +21,7 @@ flowchart LR
 | prepare | equusmap-server | Downloads OpenStreetMap data, builds the map and the address index, then waits for another choice of region |
 | photon | equusmap-server | Address search. Photon has no official image, so its verified release is included |
 | valhalla | official | Routes |
+| transit | official (MOTIS) | Journeys by public transport; idle without timetables |
 | caddy | official, optional | HTTPS for people without a reverse proxy |
 
 ## Rules
@@ -33,4 +36,4 @@ flowchart LR
 
 - Other modes and stops: the route body is passed to Valhalla unchanged.
 - iOS: MapLibre and Ferrostar exist there, and `docs/openapi.yaml` describes the API.
-- Public transport: another service behind the same API.
+- Live delays of public transport: MOTIS reads GTFS-RT, but the server would then call the networks all the time.
