@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 
 ### Added
 - Offline areas: map, search, routes and rerouting on the phone when the server does not answer.
+- Android Auto: saved places, search, routes and guidance on the screen of the car.
 - The map of the server is chosen in the app, on a world map, among 524 regions; the preparation is followed from the phone. `REGION` in `.env` still works and takes priority.
 - Layers panel: map colours, shops and places, buildings in 3D.
 - Routes and guidance by bicycle and on foot, with and without the server. The times are shown side by side.

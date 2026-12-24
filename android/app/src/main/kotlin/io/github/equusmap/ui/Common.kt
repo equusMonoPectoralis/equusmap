@@ -111,7 +111,11 @@ fun roundDistance(meters: Double): Int {
 
 @Composable
 fun durationText(seconds: Double): String {
+    LocalConfiguration.current // redraw when the language changes
+    return plainDuration(LocalResources.current, seconds)
+}
+
+fun plainDuration(resources: Resources, seconds: Double): String {
     val minutes = (seconds / 60).roundToInt().coerceAtLeast(1)
-    return if (minutes < 60) stringResource(R.string.minutes, minutes)
-    else stringResource(R.string.hours_minutes, minutes / 60, minutes % 60)
+    return if (minutes < 60) resources.getString(R.string.minutes, minutes) else resources.getString(R.string.hours_minutes, minutes / 60, minutes % 60)
 }

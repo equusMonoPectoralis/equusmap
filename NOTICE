@@ -18,5 +18,5 @@ Android
   Valhalla, MIT                 valhalla-mobile, MIT
   Moshi, Apache-2.0             Material Symbols, Apache-2.0
   OkHttp, Apache-2.0            ZXing, Apache-2.0
-  AndroidX, Kotlin and Compose, Apache-2.0
+  AndroidX (with Car App Library), Kotlin and Compose, Apache-2.0
   JNA, Apache-2.0 or LGPL-2.1

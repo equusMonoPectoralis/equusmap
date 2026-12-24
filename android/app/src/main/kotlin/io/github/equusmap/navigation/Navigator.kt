@@ -100,7 +100,8 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         meters = 0.0
         guidance.value = Guidance(destination, mode, route.line(), metersLeft = route.distance, secondsLeft = route.durationSeconds)
         engine.startNavigation(route, config(mode))
-        context.startForegroundService(Intent(context, NavigationService::class.java))
+        // Refused when the phone sleeps and only the car is on; the car then keeps the app alive.
+        try { context.startForegroundService(Intent(context, NavigationService::class.java)) } catch (_: IllegalStateException) { }
         scope.launch { engine.state.collect { onState(engine, it) } }
     }
 

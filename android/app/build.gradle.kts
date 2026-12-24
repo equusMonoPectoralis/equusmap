@@ -73,6 +73,9 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.splash)
     implementation(libs.valhalla)
+    implementation(libs.car)
+    // Lets the emulator of a car run a debug build.
+    debugImplementation(libs.car.automotive)
     coreLibraryDesugaring(libs.desugar)
     testImplementation(libs.junit)
     testImplementation(libs.mockwebserver)

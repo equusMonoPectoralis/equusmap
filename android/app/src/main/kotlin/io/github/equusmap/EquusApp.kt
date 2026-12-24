@@ -6,6 +6,10 @@ import io.github.equusmap.navigation.Navigator
 import io.github.equusmap.offline.AreaDownload
 import io.github.equusmap.offline.Areas
 import io.github.equusmap.offline.Backend
+import io.github.equusmap.data.SecretBox
+import io.github.equusmap.net.ServerClient
+import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
 
@@ -29,7 +33,18 @@ class EquusApp : Application() {
         // Tile addresses would reveal the area being viewed.
         HttpRequestUtil.setLogEnabled(false)
         HttpRequestUtil.setPrintRequestUrlOnFailure(false)
+        useSavedServer()
+    }
+
+    /** Also without a screen: the car may start the app while the phone stays in a pocket. */
+    fun useSavedServer(): ServerClient? {
+        val saved = store.data.value
+        val base = saved.server?.toHttpUrlOrNull()
+        val token = saved.sealedToken?.let(SecretBox::open)
+        val client = if (base != null && token != null) ServerClient(base, token) else null
+        backend.client = client
         // Nothing may be loaded before a server is configured.
-        HttpRequestUtil.setOkHttpClient { throw IllegalStateException("No server configured") }
+        HttpRequestUtil.setOkHttpClient(client?.http ?: Call.Factory { throw IllegalStateException("No server configured") })
+        return client
     }
 }

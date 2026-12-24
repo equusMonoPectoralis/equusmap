@@ -104,7 +104,7 @@ interface MapEvents {
 }
 
 @Composable
-fun MapCanvas(content: MapContent, events: MapEvents, description: String, modifier: Modifier = Modifier) {
+fun MapCanvas(content: MapContent, events: MapEvents, description: String, modifier: Modifier = Modifier, onMap: (MapLibreMap) -> Unit = {}) {
     val context = LocalContext.current
     val res = LocalResources.current
     val listener by rememberUpdatedState(events)
@@ -137,6 +137,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
                     m.cameraPosition.target?.let { listener.onMoved(Point(it.latitude, it.longitude)) }
                 }
                 map = m
+                onMap(m)
             }
         }
     }
@@ -258,7 +259,12 @@ private fun ShowLocation(map: MapLibreMap, style: Style, content: MapContent, on
         component.renderMode = if (content.tracking == Tracking.DRIVING) RenderMode.GPS else RenderMode.COMPASS
         when (content.tracking) {
             Tracking.NONE -> component.cameraMode = CameraMode.NONE
-            Tracking.NORTH -> component.setCameraMode(CameraMode.TRACKING, 600, maxOf(map.cameraPosition.zoom, 15.0), null, 0.0, null)
+            Tracking.NORTH -> {
+                // Seen from above again after a trip, whatever else moves the camera at that moment.
+                component.cameraMode = CameraMode.NONE
+                map.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(map.cameraPosition).tilt(0.0).bearing(0.0).build()))
+                component.setCameraMode(CameraMode.TRACKING, 600, maxOf(map.cameraPosition.zoom, 15.0), null, 0.0, null)
+            }
             Tracking.DRIVING -> component.setCameraMode(CameraMode.TRACKING_GPS, 600, 17.0, null, 50.0, null)
         }
     }

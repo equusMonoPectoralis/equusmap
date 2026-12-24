@@ -46,10 +46,11 @@ Not verified: a real phone away from home, a country the size of France, memory 
 | T1 | Settings | Groups, icons, state of the server as an icon | Light, dark, large font, server stopped | feature/travel-modes | done |
 | T2 | Walking and cycling | Choice with times, routes, guidance, rerouting | Simulated walk with a detour and no server | feature/travel-modes | done |
 | T5 | First map | Catalogue, choice on a world map, progress, change of region | Fresh server: Andorra, then Malta, from the app; unit tests | feature/first-map | done |
+| T6 | Android Auto | Map, places, search, routes, guidance, rerouting | Simulated drive with a detour and arrival in the official car emulator | feature/android-auto | done |
 | T3 | Stops on the way | | | | to do |
 | T4 | French | | | | to do |
 
-Not verified: a real walk or ride. The simulated ride stopped before its end.
+Not verified: a real walk or ride, a real car, the display behind the wheel, the voice in the car. The simulated ride stopped before its end.
 
 ## Later
 
@@ -57,6 +58,6 @@ Not verified: a real walk or ride. The simulated ride stopped before its end.
 |---|---|
 | 0.4 | Search along the route: restaurants, fuel, charging, hotels |
 | 0.5 | Public transport (GTFS, for example with MOTIS) |
-| Later | F-Droid, Google Play, iOS, Android Auto, traffic, satellite, street view (Panoramax) |
+| Later | F-Droid, Google Play, iOS, traffic, satellite, street view (Panoramax) |
 
 Nothing is published on Docker Hub before every planned version is finished (owner's decision, 2026-12-23).

@@ -205,6 +205,15 @@
     <string name="server_map">Map of the server</string>
     <string name="server_preparing">Being prepared</string>
 
+    <string name="car_connect">Open equusMap on your phone and connect it to your server.</string>
+    <string name="car_location">equusMap needs your position to guide you.</string>
+    <string name="car_allow">Allow</string>
+    <string name="car_no_places">Search a place, or save places on your phone.</string>
+    <string name="car_no_result">No place found.</string>
+    <string name="car_other_route">Other route</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
+
     <!-- Language of spoken and written guidance: the one of this file. -->
     <string name="guidance_language">en</string>
     <string name="navigation_channel">Navigation</string>

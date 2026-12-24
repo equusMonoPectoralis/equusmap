@@ -133,17 +133,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun useSavedServer() {
-        val saved = data.value
-        val base = saved.server?.toHttpUrlOrNull()
-        val token = saved.sealedToken?.let(SecretBox::open)
-        client = if (base != null && token != null) ServerClient(base, token) else null
-        backend.client = client
+        client = getApplication<EquusApp>().useSavedServer()
         serverSetup.value = null
         catalogue.value = Load.Idle
-        client?.let { c ->
-            HttpRequestUtil.setOkHttpClient(c.http)
-            loadRegion()
-        } ?: if (saved.sealedToken != null) store.update { it.copy(sealedToken = null) } else Unit
+        if (client != null) loadRegion()
+        else if (data.value.sealedToken != null) store.update { it.copy(sealedToken = null) }
     }
 
     /** Follows the preparation of the map while a screen shows it. */

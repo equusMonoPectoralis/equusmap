@@ -17,6 +17,17 @@ If the server has no map yet, the app shows the world. Choose a region by touchi
 
 A new route is computed only when you stay more than 40 m from the route for 8 seconds, and at most every 15 seconds. Coming back cancels it. If the server does not answer, the old route stays and the app tries again.
 
+## Android Auto
+
+The car shows your saved and recent places, the search, the routes and the guidance, on the same map as the phone. Connect the phone to your server first; it can then stay in your pocket.
+
+Android Auto hides apps that do not come from Google Play. Once, on the phone:
+
+1. Settings, **Connected devices**, **Android Auto** (search "Android Auto" if it is elsewhere).
+2. At the bottom, tap **Version** ten times and accept the developer mode.
+3. In the menu at the top right, **Developer settings**, turn on **Unknown sources**.
+4. Unplug and plug the phone again. If equusMap is missing, add it in **Customize launcher**.
+
 ## Offline maps
 
 Settings, then **Offline maps**, then **Add an area**. The frame shows what is kept, with its size. You can also keep the whole region of your server.
