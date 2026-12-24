@@ -8,7 +8,7 @@
 
 > **Young project.** Version 0.1 is not released yet: there is no Docker image or APK to download, so you build them. Do not rely on it as your only way to find your route.
 
-| Map | Place | Route | Navigation | Night |
+| Map | Place | Route | Navigation | Layers |
 |---|---|---|---|---|
 | ![Map](docs/images/map.webp) | ![Place](docs/images/place.webp) | ![Route](docs/images/route.webp) | ![Navigation](docs/images/navigation.webp) | ![Map layers](docs/images/layers.webp) |
 
