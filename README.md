@@ -49,7 +49,7 @@ The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](doc
 | Vector map, light and dark | yes | |
 | Address and place search, by kind, nearby and along a route | yes | |
 | Stops on the way | yes | |
-| Routes by car, bicycle and on foot, alternatives, guidance with voice | yes | stops (0.3) |
+| Routes by car, bicycle and on foot, alternatives, guidance with voice | yes | |
 | New route only after 8 s more than 40 m away | yes | |
 | Saved places, optional sync, export and import | yes | |
 | Trip history, off by default | yes | |
@@ -57,7 +57,6 @@ The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](doc
 | English, French; Kabyle (first version) | yes | |
 | Each service can be turned off, and one that fails does not stop the others | yes | |
 | [Home Assistant](docs/server.md#home-assistant), without add-on | yes | |
-| Restaurants, fuel and charging along the way | | 0.4 |
 | Public transport, where timetables are open | yes | |
 
 ## How it works
