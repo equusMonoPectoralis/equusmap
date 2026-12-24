@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -223,7 +225,9 @@ private fun AheadSheet(navigator: Navigator, g: Guidance, onClose: () -> Unit) {
             Text(stop.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             IconAction(R.drawable.ic_close, R.string.remove_stop) { navigator.removeStop(stop) }
         }
-        KindRow(PlaceKind.onTheWay.sortedByDescending { it == kind }, kind, Modifier.padding(vertical = Space.m)) { kind = it }
-        kind?.let { k -> AlongList(Along(k, places), { attempt++ }) { navigator.addStop(it); onClose() } }
+        val chosen = kind
+        if (chosen == null) KindGrid(PlaceKind.onTheWay, Modifier.padding(vertical = Space.l).verticalScroll(rememberScrollState())) { kind = it }
+        else KindRow(PlaceKind.onTheWay.sortedByDescending { it == chosen }, chosen, Modifier.padding(vertical = Space.m)) { kind = it }
+        chosen?.let { k -> AlongList(Along(k, places), { attempt++ }) { navigator.addStop(it); onClose() } }
     }
 }

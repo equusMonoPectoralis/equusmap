@@ -77,16 +77,25 @@ fun KindsScreen(data: AppData, update: ((AppData) -> AppData) -> Unit, onBack: (
 @Composable
 fun KindRow(kinds: List<PlaceKind>, chosen: PlaceKind?, modifier: Modifier = Modifier, onKind: (PlaceKind) -> Unit) =
     Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-        for (kind in kinds) {
-            val on = kind == chosen
-            val colors = MaterialTheme.colorScheme
-            Surface(
-                selected = on, onClick = { onKind(kind) }, shape = RoundedCornerShape(20.dp), color = if (on) colors.secondaryContainer else colors.surfaceContainerHigh,
-                contentColor = if (on) colors.onSecondaryContainer else colors.onSurface,
-            ) {
-                Row(Modifier.padding(start = Space.xs, end = Space.m).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Disc(kind.icon, kind.tone, 34.dp); Text(stringResource(kind.label), style = MaterialTheme.typography.labelLarge)
-                }
-            }
+        for (kind in kinds) KindButton(kind, kind == chosen) { onKind(kind) }
+    }
+
+/** All of them at once: nothing to slide at the wheel. */
+@Composable
+fun KindGrid(kinds: List<PlaceKind>, modifier: Modifier = Modifier, onKind: (PlaceKind) -> Unit) =
+    FlowRow(modifier.padding(horizontal = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        for (kind in kinds) KindButton(kind, false) { onKind(kind) }
+    }
+
+@Composable
+private fun KindButton(kind: PlaceKind, on: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        selected = on, onClick = onClick, shape = RoundedCornerShape(20.dp), color = if (on) colors.secondaryContainer else colors.surfaceContainerHigh,
+        contentColor = if (on) colors.onSecondaryContainer else colors.onSurface,
+    ) {
+        Row(Modifier.padding(start = Space.xs, end = Space.m).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Disc(kind.icon, kind.tone, 34.dp); Text(stringResource(kind.label), style = MaterialTheme.typography.labelLarge)
         }
     }
+}
