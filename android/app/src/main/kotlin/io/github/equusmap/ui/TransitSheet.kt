@@ -3,7 +3,6 @@ package io.github.equusmap.ui
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,20 +23,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,17 +60,19 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /** Journeys by public transport: the chosen one is unfolded and drawn on the map. */
 @Composable
 fun ColumnScope.TransitSheet(model: MainViewModel, panel: Panel.Directions) {
     var choosing by rememberSaveable { mutableStateOf(false) }
-    AssistChip(
-        { choosing = true }, { Text(timeLabel(panel.time)) }, Modifier.padding(horizontal = Space.l),
-        leadingIcon = { AppIcon(R.drawable.ic_clock, Modifier.size(18.dp)) },
-    )
+    Surface({ choosing = true }, Modifier.padding(horizontal = Space.l, vertical = Space.s).fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(Modifier.padding(horizontal = Space.m, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Disc(R.drawable.ic_clock, Tones.purple, 36.dp)
+            Text(timeLabel(panel.time), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            AppIcon(R.drawable.ic_chevron, Modifier.size(20.dp))
+        }
+    }
     when (val answer = panel.journeys) {
         Load.Idle -> Unit
         Load.Loading -> Row(Modifier.padding(Space.xl), verticalAlignment = Alignment.CenterVertically) {
@@ -93,7 +86,7 @@ fun ColumnScope.TransitSheet(model: MainViewModel, panel: Panel.Directions) {
             item { Sources(answer.value.sources) }
         }
     }
-    if (choosing) TimeDialog(panel.time, { choosing = false }) { choosing = false; model.travelAt(it) }
+    if (choosing) WhenSheet(panel.time, { choosing = false }) { choosing = false; model.travelAt(it) }
 }
 
 /** The networks are always named; their licences unfold. */
@@ -226,37 +219,4 @@ private fun dayName(day: LocalDate): String = when (day) {
     else -> day.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(LocalConfiguration.current.locales[0], "EEEd"), LocalConfiguration.current.locales[0]))
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TimeDialog(time: TravelTime, onClose: () -> Unit, onChoose: (TravelTime) -> Unit) {
-    val shown = remember { (time.at ?: Instant.now()).atZone(ZoneId.systemDefault()) }
-    var arrive by rememberSaveable { mutableStateOf(time.arrive) }
-    var day by rememberSaveable { mutableIntStateOf((shown.toLocalDate().toEpochDay() - LocalDate.now().toEpochDay()).toInt().coerceIn(0, DAYS - 1)) }
-    val clock = rememberTimePickerState(shown.hour, shown.minute, DateFormat.is24HourFormat(LocalContext.current))
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.when_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    FilterChip(!arrive, { arrive = false }, { Text(stringResource(R.string.leave_at)) }, Modifier.heightIn(min = 48.dp))
-                    FilterChip(arrive, { arrive = true }, { Text(stringResource(R.string.arrive_by)) }, Modifier.heightIn(min = 48.dp))
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    for (d in 0 until DAYS) FilterChip(day == d, { day = d }, { Text(dayName(LocalDate.now().plusDays(d.toLong()))) }, Modifier.heightIn(min = 48.dp))
-                }
-                TimeInput(clock)
-            }
-        },
-        confirmButton = {
-            TextButton({
-                val at = ZonedDateTime.of(LocalDate.now().plusDays(day.toLong()), LocalTime.of(clock.hour, clock.minute), ZoneId.systemDefault())
-                onChoose(TravelTime(at.toInstant(), arrive))
-            }) { Text(stringResource(R.string.ok)) }
-        },
-        dismissButton = { TextButton({ onChoose(TravelTime()) }) { Text(stringResource(R.string.leave_now)) } },
-    )
-}
-
-private const val DAYS = 7
 private const val SHOWN_SOURCES = 4

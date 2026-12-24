@@ -18,7 +18,10 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-}
       HISTORY_ENABLED: ${HISTORY_ENABLED:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      # Where the other services answer
+      # Which services are used, and where they answer
+      SEARCH_ENABLED: ${SEARCH_ENABLED:-true}
+      ROUTING_ENABLED: ${ROUTING_ENABLED:-true}
+      TRANSIT_ENABLED: ${TRANSIT_ENABLED:-true}
       PHOTON_URL: ${PHOTON_URL:-http://photon:2322}
       VALHALLA_URL: ${VALHALLA_URL:-http://valhalla:8002}
       TRANSIT_URL: ${TRANSIT_URL:-http://transit:8080}
@@ -41,7 +44,8 @@ services:
       REGION_ADDRESSES_URL: ${REGION_ADDRESSES_URL:-}
       REGION_OUTLINE_URL: ${REGION_OUTLINE_URL:-}
       PREPARE_MEMORY: ${PREPARE_MEMORY:-2g}
-      TRANSIT: ${TRANSIT:-true}
+      SEARCH_ENABLED: ${SEARCH_ENABLED:-true}
+      TRANSIT_ENABLED: ${TRANSIT_ENABLED:-true}
       TRANSIT_FEEDS: ${TRANSIT_FEEDS:-}
       TRANSIT_REFRESH_DAYS: ${TRANSIT_REFRESH_DAYS:-3}
       SEARCH_LANGUAGES: ${SEARCH_LANGUAGES:-en,fr,de}
@@ -52,10 +56,12 @@ services:
     command: ["photon"]
     restart: unless-stopped
     environment:
+      SEARCH_ENABLED: ${SEARCH_ENABLED:-true}
+      PHOTON_URL: ${PHOTON_URL:-http://photon:2322}
       PHOTON_MEMORY: ${PHOTON_MEMORY:-1g}
     volumes: ["${PHOTON_LOCATION:-photon}:/photon"]
     healthcheck:
-      test: ["CMD", "equusmap", "healthcheck", "http://127.0.0.1:2322/status"]
+      test: ["CMD-SHELL", "[ \"$$SEARCH_ENABLED\" = false ] || equusmap healthcheck http://127.0.0.1:2322/status"]
       interval: 30s
       timeout: 6s
       start_period: 6h
@@ -70,7 +76,14 @@ services:
         # The image wants /custom_files; mounted there, it would take ownership of a new volume.
         [ -L /custom_files ] || { rmdir /custom_files && ln -s /routing /custom_files; }
         cd /routing; child=
-        trap 'kill -- -$$child 2>/dev/null; wait; exit 0' TERM INT
+        trap '[ -z "$$child" ] || kill -- -$$child 2>/dev/null; wait; exit 0' TERM INT
+        # Nothing to do when turned off, or when another engine is used.
+        case "$$ROUTING_ENABLED $$VALHALLA_URL" in
+          "false "*) echo "not used: ROUTING_ENABLED is false"; idle=1 ;;
+          *//valhalla:*) idle= ;;
+          *) echo "not used: VALHALLA_URL names another engine"; idle=1 ;;
+        esac
+        while [ -n "$$idle" ]; do sleep 3600 & wait $$!; done
         while :; do
           until [ -s .ready ]; do sleep 3 & wait $$!; done
           want=$$(cat .ready)
@@ -84,13 +97,15 @@ services:
           kill -- -$$child; wait $$child
         done
     environment:
+      ROUTING_ENABLED: ${ROUTING_ENABLED:-true}
+      VALHALLA_URL: ${VALHALLA_URL:-http://valhalla:8002}
       use_tiles_ignore_pbf: "False"
       # Only needed for routes at a given time, which the app does not ask for.
       build_time_zones: "False"
       server_threads: ${ROUTING_THREADS:-2}
     volumes: ["${ROUTING_LOCATION:-routing}:/routing"]
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8002/status"]
+      test: ["CMD-SHELL", "[ \"$$ROUTING_ENABLED\" = false ] || curl -fsS -o /dev/null http://127.0.0.1:8002/status"]
       interval: 30s
       timeout: 6s
       start_period: 6h

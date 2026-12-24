@@ -34,6 +34,7 @@ type Config struct {
 	DataDir, RoutingDir, PhotonDir string
 	TransitDir                     string // none without public transport
 	Transit                        bool
+	NoSearch                       bool     // no address index
 	TransitFeeds                   []string // more timetables than the known ones
 	TransitRefresh                 time.Duration
 	PlanetilerJar, PhotonJar       string
@@ -116,7 +117,9 @@ func Run(ctx context.Context, c Config) error {
 	}
 
 	prefix := c.Addresses + " " + c.Outline + " " + c.Languages + " "
-	if c.Update || !strings.HasPrefix(st.Addresses, prefix) || !exists(index) || !exists(places) {
+	if c.NoSearch {
+		c.Log.Info("no address index: SEARCH_ENABLED is false")
+	} else if c.Update || !strings.HasPrefix(st.Addresses, prefix) || !exists(index) || !exists(places) {
 		c.Log.Info("step 3/3: address index")
 		c.Report(3, 0, 0)
 		sum, err := remoteMD5(ctx, c.Addresses)

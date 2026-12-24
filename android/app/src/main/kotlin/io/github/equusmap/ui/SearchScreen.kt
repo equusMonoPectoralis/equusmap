@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
@@ -37,7 +35,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 import io.github.equusmap.Load
 import io.github.equusmap.MainViewModel
 import io.github.equusmap.R
@@ -97,7 +94,7 @@ fun SearchScreen(model: MainViewModel, state: UiState, data: AppData, hasPositio
                 is Load.Ready ->
                     if (results.value.isEmpty()) Message(R.drawable.ic_search, stringResource(R.string.search_empty, state.query))
                     else LazyColumn {
-                        items(results.value) { Entry(R.drawable.ic_place, it.name, it.detail) { model.pick(it) } }
+                        items(results.value) { Entry(R.drawable.ic_place, it.name, it.detail, Tones.red) { model.pick(it) } }
                     }
                 else -> Suggestions(model, state, data, hasPosition)
             }
@@ -110,10 +107,10 @@ private fun Suggestions(model: MainViewModel, state: UiState, data: AppData, has
     val favorites = data.visibleFavorites.sortedBy { it.kind }
     LazyColumn {
         if (state.search == SearchFor.FROM || (state.search == SearchFor.TO && hasPosition)) {
-            item { Entry(R.drawable.ic_locate, stringResource(R.string.your_position), "") { model.pick(null) } }
+            item { Entry(R.drawable.ic_locate, stringResource(R.string.your_position), "", Tones.blue) { model.pick(null) } }
         }
         items(favorites, key = { it.id }) { f ->
-            Entry(f.kind.icon(), f.title(), f.place.detail.ifEmpty { f.place.name }) { model.pick(f.place) }
+            Entry(f.kind.icon(), f.title(), f.place.detail.ifEmpty { f.place.name }, f.kind.tone) { model.pick(f.place) }
         }
         if (data.recents.isNotEmpty()) {
             item {
@@ -122,19 +119,19 @@ private fun Suggestions(model: MainViewModel, state: UiState, data: AppData, has
                     TextButton({ model.update { it.copy(recents = emptyList()) } }) { Text(stringResource(R.string.clear)) }
                 }
             }
-            items(data.recents) { Entry(R.drawable.ic_recent, it.name, it.detail) { model.pick(it) } }
+            items(data.recents) { Entry(R.drawable.ic_recent, it.name, it.detail, Tones.grey) { model.pick(it) } }
         }
         if (favorites.isEmpty() && data.recents.isEmpty()) item { Message(R.drawable.ic_search, stringResource(R.string.search_start)) }
     }
 }
 
 @Composable
-fun Entry(@DrawableRes icon: Int, title: String, detail: String, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+fun Entry(@DrawableRes icon: Int, title: String, detail: String, tone: Color = Tones.teal, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = detail.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
         leadingContent = {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) { AppIcon(icon, Modifier.padding(Space.s).size(24.dp)) }
+            Disc(icon, tone)
         },
         trailingContent = trailing,
         modifier = Modifier.clickable(onClick = onClick),

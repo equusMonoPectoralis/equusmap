@@ -1,6 +1,7 @@
 package api
 
 import (
+	"archive/tar"
 	"compress/gzip"
 	"crypto/rand"
 	"crypto/sha256"
@@ -83,6 +84,9 @@ func (s *server) sizes(b offline.Bounds) (tiles, roads int64, err error) {
 		return 0, 0, err
 	}
 	defer m.Close()
+	if s.cfg.RoutingOff && !exists(s.roadsPath()) {
+		return m.Bytes, 0, nil
+	}
 	roads, err = offline.RoadsSize(s.roadsPath(), b)
 	return m.Bytes, roads, err
 }
@@ -208,8 +212,8 @@ func (s *server) cut(dir string, b offline.Bounds) ([]areaPart, error) {
 		write func(io.Writer) error
 	}{
 		{"map.pmtiles", false, m.Write}, // already compressed
-		{"roads.tar.gz", true, func(w io.Writer) error { return offline.WriteRoads(s.roadsPath(), b, w) }},
-		{"places.tsv.gz", true, func(w io.Writer) error { return offline.WritePlaces(s.placesPath(), b, w) }},
+		{"roads.tar.gz", true, s.writeRoads(b)},
+		{"places.tsv.gz", true, s.writePlaces(b)},
 	} {
 		part, err := writePart(filepath.Join(dir, step.name), step.zip, step.write)
 		if err != nil {
@@ -219,6 +223,25 @@ func (s *server) cut(dir string, b offline.Bounds) ([]areaPart, error) {
 		out = append(out, part)
 	}
 	return out, nil
+}
+
+// An area of a server without routes or without search still has its map.
+func (s *server) writeRoads(b offline.Bounds) func(io.Writer) error {
+	return func(w io.Writer) error {
+		if s.cfg.RoutingOff && !exists(s.roadsPath()) {
+			return tar.NewWriter(w).Close()
+		}
+		return offline.WriteRoads(s.roadsPath(), b, w)
+	}
+}
+
+func (s *server) writePlaces(b offline.Bounds) func(io.Writer) error {
+	return func(w io.Writer) error {
+		if s.cfg.SearchOff && !exists(s.placesPath()) {
+			return nil
+		}
+		return offline.WritePlaces(s.placesPath(), b, w)
+	}
 }
 
 type counter struct {

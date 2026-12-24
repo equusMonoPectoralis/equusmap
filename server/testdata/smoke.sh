@@ -68,9 +68,13 @@ has "style" "$(get "$url/map/styles/dark.json")" "pmtiles://$url/map/region.pmti
 has "address" "$(get -G --data-urlencode "q=7 avenue de la costa" "$url/api/v1/search")" '"housenumber":"7"'
 has "reverse" "$(get "$url/api/v1/reverse?lat=43.7396&lon=7.4273")" Monaco
 has "route" "$(get "$url/api/v1/route" -d '{"locations":[{"lat":43.731234,"lon":7.414321},{"lat":43.7401,"lon":7.4269}],"costing":"auto","format":"osrm","banner_instructions":true}')" bannerInstructions
-for _ in $(seq 60); do curl -s "$url/api/v1/health" | grep -q '"transit":true' && break; sleep 2; done
+for _ in $(seq 60); do curl -s "$url/api/v1/health" | grep -q '"transit":"ok"' && break; sleep 2; done
 has "public transport" "$(get "$url/api/v1/transit" -d '{"from":{"lat":43.7312,"lon":7.4143},"to":{"lat":43.7401,"lon":7.4269}}')" '"displayName":"T1"'
 has "favorites" "$(get "$url/api/v1/favorites/sync" -d '{"since":0,"changes":[{"id":"home","data":{"name":"Home"}}]}')" '"rev":1'
+compose stop transit >/dev/null 2>&1
+has "a stopped service does not stop the rest" "$(curl -s "$url/api/v1/health")" '"routing":"ok"'
+has "route without public transport" "$(get "$url/api/v1/route" -d '{"locations":[{"lat":43.731234,"lon":7.414321},{"lat":43.7401,"lon":7.4269}],"costing":"auto","format":"osrm"}')" '"code":"Ok"'
+compose start transit >/dev/null 2>&1
 area='{"west":7.40,"south":43.72,"east":7.44,"north":43.75}'
 id=$(get "$url/api/v1/offline" -d "$area" | sed 's/.*"id":"\([^"]*\)".*/\1/')
 for _ in $(seq 60); do get "$url/api/v1/offline/$id" | grep -q '"status":"preparing"' || break; sleep 1; done
@@ -93,5 +97,9 @@ compose up -d --force-recreate prepare >/dev/null 2>&1
 sleep 5
 compose logs prepare 2>&1 | grep -q 'step ' && fail "data was rebuilt although nothing changed"
 echo "ok: restart keeps data"
+SEARCH_ENABLED=false ROUTING_ENABLED=false TRANSIT_ENABLED=false compose up -d >/dev/null 2>&1
+for _ in $(seq 30); do curl -s "$url/api/v1/health" | grep -q '"status":"ok"' && break; sleep 1; done
+has "services turned off" "$(curl -s "$url/api/v1/health")" '"routing":"off","search":"off","transit":"off"},"status":"ok"'
+has "refusal of a service turned off" "$(get "$url/api/v1/search?q=a")" service_off
 has "erase" "$(get -X DELETE -o /dev/null -w '%{http_code}' "$url/api/v1/data")" 204
 has "erased" "$(get "$url/api/v1/devices")" unauthorized

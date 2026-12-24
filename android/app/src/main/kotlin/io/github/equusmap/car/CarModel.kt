@@ -2,6 +2,7 @@ package io.github.equusmap.car
 
 import android.location.Location
 import androidx.car.app.CarContext
+import io.github.equusmap.AppLanguage
 import io.github.equusmap.EquusApp
 import io.github.equusmap.data.Place
 import io.github.equusmap.data.TravelMode
@@ -9,7 +10,7 @@ import io.github.equusmap.map.PhoneLocation
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Region
 import io.github.equusmap.net.ServerException
-import java.util.Locale
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -40,7 +41,7 @@ class CarModel(car: CarContext, private val scope: CoroutineScope) {
     /** Set while there is a map to zoom. */
     var zoom: (Double) -> Unit = {}
     private var fixes: Job? = null
-    private val language get() = Locale.getDefault().language.takeIf { it.length == 2 } ?: "en"
+    private val language get() = AppLanguage.forServer(app)
 
     /** Runs while the app is on the screen of the car. */
     suspend fun watch() {

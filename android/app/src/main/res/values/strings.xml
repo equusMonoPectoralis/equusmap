@@ -254,4 +254,29 @@
     <string name="rerouting">Finding a new route…</string>
     <string name="off_route_offline">Off the route, and your server does not answer. The old route stays visible.</string>
     <string name="no_voice">No offline voice on this phone. Install one in Android settings, under text-to-speech.</string>
+
+    <string name="places_short">Places</string>
+    <string name="language">Language</string>
+    <string name="language_phone">Language of the phone</string>
+    <string name="hour">Hour</string>
+    <string name="minute">Minutes</string>
+    <string name="service_map">Map</string>
+    <string name="service_search">Search</string>
+    <string name="service_routing">Routes</string>
+    <string name="service_transit">Transit</string>
+    <string name="service_stopped">Not answering. The rest works.</string>
+    <string name="state_ok">Works</string>
+    <string name="state_preparing">Getting ready</string>
+    <string name="state_down">Stopped</string>
+    <string name="state_off">Off</string>
+    <string name="state_none">None here</string>
+    <string name="state_ok_text">This service works.</string>
+    <string name="state_preparing_text">Your server is preparing the data of this service. Nothing to do.</string>
+    <string name="state_down_text">Your server should have this service, but it does not answer. The rest works. On the server, “docker compose ps” and “docker compose logs” tell why.</string>
+    <string name="state_off_text">This server does not use this service.</string>
+    <string name="state_off_setting">To add it, set %1$s=true in the .env file of the server, then run “docker compose up -d”.</string>
+    <string name="state_none_text">There are no open timetables for the region of this server. You can add some yourself.</string>
+    <string name="open_guide">Read the guide</string>
+    <string name="problem_service_down">This service of your server has stopped. The rest of the app works.</string>
+    <string name="problem_service_off">This function is not available on your server. The guide tells how to add it.</string>
 </resources>

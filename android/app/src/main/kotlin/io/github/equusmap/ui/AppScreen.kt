@@ -11,7 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,13 +29,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -45,7 +40,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +62,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -82,7 +75,6 @@ import io.github.equusmap.R
 import io.github.equusmap.SearchFor
 import io.github.equusmap.UiState
 import io.github.equusmap.data.AppData
-import io.github.equusmap.data.FavoriteKind
 import io.github.equusmap.data.TravelMode
 import io.github.equusmap.map.MapCanvas
 import io.github.equusmap.map.MapContent
@@ -213,7 +205,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             )
             return@BoxWithConstraints
         }
-        if (panel == Panel.None) { bottom = 0; start = 0 }
+        if (panel == Panel.None) start = 0
         val pin = (panel as? Panel.Spot)?.place ?: directions?.to
         MapCanvas(
             MapContent(
@@ -235,7 +227,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             Modifier.fillMaxSize(),
         )
 
-        Box(Modifier.fillMaxSize().offset(y = with(density) { -bottom.toDp() }).then(if (bottom == 0) Modifier.safeDrawingPadding() else Modifier)) {
+        Box(Modifier.fillMaxSize().offset(y = with(density) { -bottom.toDp() }).windowInsetsPadding(WindowInsets.safeDrawing.only(if (bottom == 0) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))) {
             Attribution(Modifier.align(Alignment.BottomStart).padding(start = with(density) { start.toDp() } + Space.s, end = 88.dp, bottom = Space.xs))
             Column(
                 Modifier.align(Alignment.BottomEnd).padding(Space.l),
@@ -245,15 +237,13 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                     R.drawable.ic_locate, R.string.locate, 56.dp,
                     if (state.following) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, ::locate,
                 )
-                if (panel == Panel.None) {
-                    FloatingActionButton(
-                        { model.directions(null, null) }, Modifier.size(64.dp), shape = RoundedCornerShape(20.dp),
-                        containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) { AppIcon(R.drawable.ic_route, Modifier.size(28.dp), stringResource(R.string.directions)) }
-                }
             }
         }
 
+        if (panel == Panel.None) Dock(
+            model, data,
+            Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = Space.m, vertical = Space.s),
+        ) { onPage(Page.FAVORITES) }
         if (panel != Panel.None) {
             val covered = { b: Int, s: Int -> bottom = b; start = s }
             when (panel) {
@@ -270,16 +260,15 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                     if (directions != null) RouteFields(model, directions) { model.show(Panel.None) }
                     else SearchBar((panel as? Panel.Spot)?.place?.name, offline || state.region is Load.Failed, { model.openSearch(SearchFor.EXPLORE) }, { onPage(Page.SETTINGS) }) { model.show(Panel.None) }
                 }
-                // The row scrolls under the edges of the screen instead of being cut before them.
-                if (panel == Panel.None) Shortcuts(model, data) { onPage(Page.FAVORITES) }
             }
             Row(sides.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Box(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     val failed = (state.region as? Load.Failed)?.takeIf { it.problem != Problem.UNREACHABLE }
                     if (failed == null) ConnectionNotice(offline || state.region is Load.Failed, model.backend.hasNetwork, areas.isNotEmpty(), { onPage(Page.SETTINGS) }) {
                         model.backend.retry()
                         if (state.region is Load.Failed) model.loadRegion()
                     }
+                    if (!offline && panel == Panel.None) ServicesNotice(model.services.collectAsStateWithLifecycle().value) { onPage(Page.SETTINGS) }
                     val preparing = model.setup.collectAsStateWithLifecycle().value?.takeIf { !it.ready && it.mapReady && !offline }
                     if (preparing != null) Surface({ onPage(Page.REGION) }, Modifier.widthIn(max = 360.dp), shape = RoundedCornerShape(20.dp), shadowElevation = 4.dp) {
                         Column(Modifier.padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) { SetupProgress(preparing) }
@@ -359,55 +348,5 @@ private fun ConnectionNotice(lost: Boolean, hasNetwork: Boolean, hasArea: Boolea
 private fun MapButton(@DrawableRes icon: Int, @StringRes label: Int, size: Dp, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) {
     Surface(onClick, Modifier.size(size), shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = tint, shadowElevation = 4.dp) {
         Box(contentAlignment = Alignment.Center) { AppIcon(icon, description = stringResource(label)) }
-    }
-}
-
-@Composable
-private fun SearchBar(place: String?, alert: Boolean, onSearch: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
-    Surface(
-        onSearch, Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        shape = MaterialTheme.shapes.extraLarge, shadowElevation = 4.dp, color = MaterialTheme.colorScheme.surface,
-    ) {
-        Row(Modifier.padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_search), null, tint = MaterialTheme.colorScheme.primary)
-            Text(
-                place ?: stringResource(R.string.search_hint), Modifier.weight(1f).padding(horizontal = Space.m),
-                color = if (place == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
-            )
-            if (place == null) BadgedBox({ if (alert) Badge(Modifier.offset((-10).dp, 10.dp).size(10.dp)) }) { IconAction(R.drawable.ic_settings, R.string.settings, onClick = onSettings) }
-            else IconAction(R.drawable.ic_close, R.string.close, onClick = onClose)
-        }
-    }
-}
-
-@Composable
-private fun Shortcuts(model: MainViewModel, data: AppData, onFavorites: () -> Unit) {
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .padding(horizontal = Space.l, vertical = Space.xs),
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
-    ) {
-        for ((kind, icon, labels) in listOf(
-            Triple(FavoriteKind.HOME, R.drawable.ic_home, R.string.home to R.string.set_home),
-            Triple(FavoriteKind.WORK, R.drawable.ic_work, R.string.work to R.string.set_work),
-        )) {
-            val saved = data.visibleFavorites.find { it.kind == kind }
-            Shortcut(icon, if (saved != null) labels.first else labels.second) {
-                if (saved != null) model.directions(null, saved.place) else model.openSearch(if (kind == FavoriteKind.HOME) SearchFor.HOME else SearchFor.WORK)
-            }
-        }
-        Shortcut(R.drawable.ic_star, R.string.saved_places, onFavorites)
-    }
-}
-
-/** The visible pill is 36 dp high; its touch area is 48 dp. */
-@Composable
-private fun Shortcut(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
-    Surface(onClick, Modifier.minimumInteractiveComponentSize(), shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-        Row(Modifier.heightIn(min = 36.dp).padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
-        }
     }
 }

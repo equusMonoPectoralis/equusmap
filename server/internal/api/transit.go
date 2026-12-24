@@ -65,6 +65,9 @@ func (s *server) hasTransit() bool { return len(prepare.ReadTransitSources(s.cfg
 const maxJourneys = 8
 
 func (s *server) transit(w http.ResponseWriter, r *http.Request, _ store.Device) {
+	if refused(w, s.cfg.TransitOff, "TRANSIT_ENABLED") {
+		return
+	}
 	var in struct {
 		From     *spot      `json:"from"`
 		To       *spot      `json:"to"`
@@ -98,10 +101,8 @@ func (s *server) transit(w http.ResponseWriter, r *http.Request, _ store.Device)
 	res, err := s.client.Do(req)
 	if err != nil {
 		if r.Context().Err() == nil {
-			// The error text holds the positions: never log it.
-			s.log.Warn("service unavailable", "service", "transit")
+			s.unavailable(w, "transit")
 		}
-		fail(w, 503, "service_unavailable", "The transit service is not ready")
 		return
 	}
 	defer res.Body.Close()

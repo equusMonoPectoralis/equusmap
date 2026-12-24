@@ -34,12 +34,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
@@ -111,7 +113,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var client: ServerClient? = null
         private set
     val offline: StateFlow<Boolean> = backend.offline
-    val transit: StateFlow<Boolean> = backend.transit
+    val services: StateFlow<Map<String, String>> = backend.services
+    val transit: StateFlow<Boolean> = backend.services.map { it["transit"] == "ok" }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val areas: StateFlow<List<Area>> = backend.areas.list
     private val serverSetup = MutableStateFlow<Setup?>(null)
 
@@ -123,7 +126,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var routeJobs: List<Job> = emptyList()
     private var locationJob: Job? = null
     private val sync = Sync(store)
-    private val language get() = Locale.getDefault().language.takeIf { it.length == 2 } ?: "en"
+    private val language get() = AppLanguage.forServer(getApplication())
 
     /** Centre of the visible map: results nearby come first. */
     var mapCentre: Point? = null
@@ -282,6 +285,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         download.cancel()
         viewModelScope.launch(Dispatchers.IO) { backend.areas.removeAll() }
         store.update { AppData() }
+        AppLanguage.choose(getApplication(), "")
         viewModelScope.launch { try { c?.revokeThisDevice() } catch (_: ServerException) { /* revoke from the server instead */ } }
     }
 
@@ -345,7 +349,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun longPress(at: Point) {
-        val pin = Place(getApplication<Application>().getString(R.string.dropped_pin), "%.5f, %.5f".format(Locale.ROOT, at.lat, at.lon), at.lat, at.lon)
+        val pin = Place(AppLanguage.wrap(getApplication()).getString(R.string.dropped_pin), "%.5f, %.5f".format(Locale.ROOT, at.lat, at.lon), at.lat, at.lon)
         show(Panel.Spot(pin))
         viewModelScope.launch {
             val near = try { backend.reverse(at, language) } catch (_: ServerException) { null } ?: return@launch
@@ -362,7 +366,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun townAt(at: Point): String {
         val place = try { backend.reverse(at, language) } catch (_: ServerException) { null }
         val town = place?.detail?.split(", ")?.firstNotNullOfOrNull { TOWN.matchEntire(it)?.groupValues?.get(1) }
-        return town ?: getApplication<Application>().getString(R.string.area_number, areas.value.size + 1)
+        return town ?: AppLanguage.wrap(getApplication()).getString(R.string.area_number, areas.value.size + 1)
     }
 
     fun removeArea(area: Area) = viewModelScope.launch(Dispatchers.IO) { backend.areas.remove(area) }
@@ -378,7 +382,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun swap() {
         val p = state.value.panel as? Panel.Directions ?: return
         val start = p.from ?: here.value?.let {
-            Place(getApplication<Application>().getString(R.string.your_position), "", it.latitude, it.longitude)
+            Place(AppLanguage.wrap(getApplication()).getString(R.string.your_position), "", it.latitude, it.longitude)
         }
         directions(p.to, start)
     }

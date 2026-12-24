@@ -27,7 +27,7 @@ func TestTransit(t *testing.T) {
 	if strings.Contains(e.logs.String(), "48.85") {
 		t.Error("position in the logs")
 	}
-	if b := e.do("GET", "/api/v1/health", "").Body.String(); !strings.Contains(b, `"transit":true`) {
+	if b := e.do("GET", "/api/v1/health", "").Body.String(); !strings.Contains(b, `"transit":"ok"`) {
 		t.Error(b)
 	}
 	e.token = ""

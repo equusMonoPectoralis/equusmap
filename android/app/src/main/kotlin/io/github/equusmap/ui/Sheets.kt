@@ -1,5 +1,6 @@
 package io.github.equusmap.ui
 
+import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,10 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -41,6 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +71,7 @@ import io.github.equusmap.data.TravelMode
 import io.github.equusmap.map
 import io.github.equusmap.net.durationSeconds
 import io.github.equusmap.ui.theme.Space
+import java.util.Date
 import java.util.UUID
 import uniffi.ferrostar.ManeuverModifier
 import uniffi.ferrostar.ManeuverType
@@ -131,12 +138,15 @@ private fun SaveDialog(place: Place, saved: Favorite?, onClose: () -> Unit, onSa
 /** Start and destination: takes the place of the search bar while a route is shown. */
 @Composable
 fun RouteFields(model: MainViewModel, panel: Panel.Directions, onClose: () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, shadowElevation = 4.dp, color = MaterialTheme.colorScheme.surface) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), shadowElevation = 6.dp, color = MaterialTheme.colorScheme.surface) {
         Row(Modifier.padding(vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_back, R.string.close, Modifier.padding(horizontal = Space.xs), onClose)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                End(R.drawable.ic_locate, R.string.from, panel.from?.name ?: stringResource(R.string.your_position)) { model.openSearch(SearchFor.FROM) }
-                End(R.drawable.ic_place, R.string.to, panel.to?.name ?: stringResource(R.string.search_to)) { model.openSearch(SearchFor.TO) }
+            Surface(Modifier.weight(1f), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column {
+                    End(R.drawable.ic_locate, Tones.blue, R.string.from, panel.from?.name ?: stringResource(R.string.your_position)) { model.openSearch(SearchFor.FROM) }
+                    HorizontalDivider(Modifier.padding(start = 56.dp))
+                    End(R.drawable.ic_place, Tones.red, R.string.to, panel.to?.name ?: stringResource(R.string.search_to)) { model.openSearch(SearchFor.TO) }
+                }
             }
             IconAction(R.drawable.ic_swap, R.string.swap, Modifier.padding(horizontal = Space.xs), model::swap)
         }
@@ -162,7 +172,10 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 routes.value.forEachIndexed { i, route -> RouteCard(route, i, i == panel.selected) { model.select(i) } }
             }
-            if (panel.from == null) Button({ onStart() }, Modifier.padding(horizontal = Space.l).fillMaxWidth().heightIn(min = 56.dp)) {
+            if (panel.from == null) Button(
+                { onStart() }, Modifier.padding(horizontal = Space.l, vertical = Space.xs).fillMaxWidth().heightIn(min = 60.dp), shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = panel.mode.tone, contentColor = Color.White),
+            ) {
                 AppIcon(R.drawable.ic_navigate); Text(stringResource(R.string.start), Modifier.padding(start = Space.s), style = MaterialTheme.typography.titleMedium)
             }
             HorizontalDivider(Modifier.padding(top = Space.m))
@@ -171,8 +184,11 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
                 itemsIndexed(steps) { i, step ->
                     ListItem(
                         headlineContent = { Text(step.instruction) },
-                        supportingContent = { if (step.distance > 0) Text(distanceText(step.distance)) },
-                        leadingContent = { AppIcon(if (i == 0) R.drawable.ic_turn_straight else steps[i - 1].nextManeuverIcon()) },
+                        trailingContent = { if (step.distance > 0) Text(distanceText(step.distance), style = MaterialTheme.typography.labelLarge) },
+                        leadingContent = {
+                            val icon = if (i == 0) R.drawable.ic_turn_straight else steps[i - 1].nextManeuverIcon()
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) { AppIcon(icon, Modifier.padding(Space.s).size(24.dp)) }
+                        },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }
@@ -191,10 +207,10 @@ private fun ModeBar(panel: Panel.Directions, transit: Boolean, onMode: (TravelMo
             val on = mode == panel.mode
             Surface(
                 selected = on, onClick = { onMode(mode) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton }, shape = RoundedCornerShape(20.dp),
-                color = if (on) colors.primary else colors.surfaceContainerHigh, contentColor = if (on) colors.onPrimary else colors.onSurface,
+                color = if (on) mode.tone else colors.surfaceContainerHigh, contentColor = if (on) Color.White else colors.onSurface,
             ) {
                 Column(Modifier.padding(horizontal = Space.xs, vertical = Space.s), Arrangement.Center, Alignment.CenterHorizontally) {
-                    AppIcon(icon, Modifier.size(24.dp), stringResource(label))
+                    Icon(painterResource(icon), stringResource(label), Modifier.size(26.dp), tint = if (on) Color.White else modeTint(mode))
                     val seconds = if (mode == TravelMode.TRANSIT) panel.journeys.map { a -> a.journeys.minOfOrNull { it.seconds } } else panel.byMode[mode]?.map { it.first().durationSeconds }
                     val time = when (seconds) {
                         is Load.Ready -> seconds.value?.let { durationText(it) } ?: "–"
@@ -207,6 +223,10 @@ private fun ModeBar(panel: Panel.Directions, transit: Boolean, onMode: (TravelMo
         }
     }
 }
+
+/** The colour of a way of travelling, light enough on a dark screen. */
+@Composable
+private fun modeTint(mode: TravelMode) = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) lerp(mode.tone, Color.White, 0.45f) else mode.tone
 
 private val MODES = listOf(
     Triple(TravelMode.CAR, R.drawable.ic_car, R.string.mode_car),
@@ -224,24 +244,25 @@ private fun RouteCard(route: Route, index: Int, selected: Boolean, onClick: () -
     ) {
         Column(Modifier.padding(horizontal = Space.l, vertical = Space.m)) {
             Text(durationText(route.durationSeconds), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text(distanceText(route.distance), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.route_summary, distanceText(route.distance), arrivalText(route.durationSeconds)), style = MaterialTheme.typography.bodyMedium)
             Text(if (index == 0) stringResource(R.string.fastest) else stringResource(R.string.alternative, index), style = MaterialTheme.typography.labelMedium)
         }
     }
 }
 
 @Composable
-private fun End(@DrawableRes icon: Int, label: Int, text: String, onClick: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
-        Row(
-            Modifier.clickable(onClickLabel = stringResource(label), onClick = onClick).fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.m),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(painterResource(icon), stringResource(label), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(text, Modifier.padding(start = Space.m), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+private fun End(@DrawableRes icon: Int, tone: Color, label: Int, text: String, onClick: () -> Unit) = Row(
+    Modifier.clickable(onClickLabel = stringResource(label), onClick = onClick).fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = Space.m),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
+) {
+    Disc(icon, tone, 32.dp, stringResource(label))
+    Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
 }
+
+/** "13:05": when one would arrive by leaving now. */
+@Composable
+private fun arrivalText(seconds: Double): String =
+    DateFormat.getTimeFormat(LocalContext.current).format(Date(System.currentTimeMillis() + (seconds * 1000).toLong()))
 
 /** The visual instruction of a step announces the manoeuvre at its end, so the one that starts the next step. */
 private fun RouteStep.nextManeuverIcon(): Int =

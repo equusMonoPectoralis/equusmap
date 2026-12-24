@@ -50,7 +50,10 @@ Not verified: a real phone away from home, a country the size of France, memory 
 | T7 | Public transport | Timetables per region, refresh, journeys, time choice, map | Paris journeys on the emulator; test network in the install test; unit tests | feature/transit | done |
 | T8 | Configuration | Addresses, folders and versions in `.env` | Install test with volumes and with folders | feature/settings-and-config | done |
 | T3 | Stops on the way | | | | to do |
-| T4 | French | | | | to do |
+| T4 | Languages | Choice in the app; French; Kabyle to be read again by a speaker | Android 10 and 16 emulators; every text present in French | feature/services-and-languages | done |
+| T9 | Services | On or off in `.env`, state of each one in the app, breakdown isolated | Install test with a service stopped and all turned off; emulator | feature/services-and-languages | done |
+| T10 | Look | Dock, directions, day and time | Light, dark, large font | feature/services-and-languages | done |
+| T11 | Home Assistant | Example with sensors and an alert | Run in Home Assistant with a real breakdown | feature/services-and-languages | done |
 
 Not verified: a real walk or ride, a real car, the display behind the wheel, the voice in the car. The simulated ride stopped before its end.
 

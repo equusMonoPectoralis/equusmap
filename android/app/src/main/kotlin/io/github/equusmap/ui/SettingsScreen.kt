@@ -1,5 +1,8 @@
 package io.github.equusmap.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,9 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -41,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -48,9 +56,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.equusmap.AppLanguage
 import io.github.equusmap.BuildConfig
 import io.github.equusmap.Load
 import io.github.equusmap.MainViewModel
@@ -72,6 +80,8 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
     val scope = rememberCoroutineScope()
     var test by remember { mutableStateOf<Load<Health>>(Load.Idle) }
     var changing by rememberSaveable { mutableStateOf(false) }
+    var speaking by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
     var leaving by rememberSaveable { mutableStateOf(false) }
     val setup by model.setup.collectAsStateWithLifecycle()
     val offline by model.offline.collectAsStateWithLifecycle()
@@ -86,29 +96,30 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(bottom = Space.xl)) {
             ServerCard(data.server.orEmpty(), test, state.connecting, { scope.launch { check() } }) { changing = true }
             Group {
-                Item(R.drawable.ic_theme, PURPLE, stringResource(R.string.map_colours))
+                Item(R.drawable.ic_theme, Tones.purple, stringResource(R.string.map_colours))
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.m)) {
                     val choices = listOf(ThemeChoice.SYSTEM to R.string.theme_system, ThemeChoice.LIGHT to R.string.theme_light, ThemeChoice.DARK to R.string.theme_dark)
                     choices.forEachIndexed { i, (choice, label) ->
                         SegmentedButton(data.theme == choice, { model.update { it.copy(theme = choice) } }, SegmentedButtonDefaults.itemShape(i, choices.size)) { Text(stringResource(label)) }
                     }
                 }
+                Item(R.drawable.ic_language, Tones.blue, stringResource(R.string.language), languageName(AppLanguage.chosen(context)), { Chevron() }) { speaking = true }
             }
             Group {
-                setup?.let { s -> Item(R.drawable.ic_world, GREEN, stringResource(R.string.server_map), if (s.ready) s.name else stringResource(R.string.server_preparing), { Chevron() }) { onPage(Page.REGION) } }
-                Item(R.drawable.ic_download, BLUE, stringResource(R.string.offline_maps), stringResource(R.string.offline_maps_text), { Chevron() }) { onPage(Page.AREAS) }
-                Item(R.drawable.ic_star, AMBER, stringResource(R.string.saved_places), stringResource(R.string.saved_places_text), { Chevron() }) { onPage(Page.FAVORITES) }
-                Option(R.string.sync_favorites, R.string.sync_favorites_text, data.syncFavorites, icon = R.drawable.ic_sync, color = GREEN) { on -> model.update { it.copy(syncFavorites = on) } }
+                setup?.let { s -> Item(R.drawable.ic_world, Tones.green, stringResource(R.string.server_map), if (s.ready) s.name else stringResource(R.string.server_preparing), { Chevron() }) { onPage(Page.REGION) } }
+                Item(R.drawable.ic_download, Tones.blue, stringResource(R.string.offline_maps), stringResource(R.string.offline_maps_text), { Chevron() }) { onPage(Page.AREAS) }
+                Item(R.drawable.ic_star, Tones.amber, stringResource(R.string.saved_places), stringResource(R.string.saved_places_text), { Chevron() }) { onPage(Page.FAVORITES) }
+                Option(R.string.sync_favorites, R.string.sync_favorites_text, data.syncFavorites, icon = R.drawable.ic_sync, color = Tones.green) { on -> model.update { it.copy(syncFavorites = on) } }
             }
             Group {
-                Option(R.string.keep_recents, R.string.keep_recents_text, data.keepRecents, icon = R.drawable.ic_search, color = TEAL) { on ->
+                Option(R.string.keep_recents, R.string.keep_recents_text, data.keepRecents, icon = R.drawable.ic_search, color = Tones.teal) { on ->
                     model.update { it.copy(keepRecents = on, recents = if (on) it.recents else emptyList()) }
                 }
-                Option(R.string.keep_history, R.string.keep_history_text, data.keepHistory, icon = R.drawable.ic_recent, color = TEAL) { on ->
+                Option(R.string.keep_history, R.string.keep_history_text, data.keepHistory, icon = R.drawable.ic_recent, color = Tones.teal) { on ->
                     model.update { it.copy(keepHistory = on, sendHistory = on && it.sendHistory) }
                 }
-                Option(R.string.send_history, R.string.send_history_text, data.sendHistory, data.keepHistory, R.drawable.ic_send, TEAL, model::sendHistory)
-                if (data.trips.isNotEmpty()) Item(R.drawable.ic_route, BLUE, stringResource(R.string.trip_history), trailing = { Chevron() }) { onPage(Page.HISTORY) }
+                Option(R.string.send_history, R.string.send_history_text, data.sendHistory, data.keepHistory, R.drawable.ic_send, Tones.teal, model::sendHistory)
+                if (data.trips.isNotEmpty()) Item(R.drawable.ic_route, Tones.blue, stringResource(R.string.trip_history), trailing = { Chevron() }) { onPage(Page.HISTORY) }
                 (state.sync as? Load.Failed ?: state.erase as? Load.Failed)?.let {
                     Text(
                         stringResource(it.problem.text()), Modifier.padding(horizontal = Space.l, vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
@@ -117,9 +128,9 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                 }
             }
             Group {
-                Item(R.drawable.ic_delete, RED, stringResource(R.string.erase_phone), danger = true) { erasing = R.string.erase_phone }
-                Item(R.drawable.ic_delete, RED, stringResource(R.string.erase_server), danger = true) { erasing = R.string.erase_server }
-                Item(R.drawable.ic_leave, RED, stringResource(R.string.disconnect), danger = true) { leaving = true }
+                Item(R.drawable.ic_delete, Tones.red, stringResource(R.string.erase_phone), danger = true) { erasing = R.string.erase_phone }
+                Item(R.drawable.ic_delete, Tones.red, stringResource(R.string.erase_server), danger = true) { erasing = R.string.erase_server }
+                Item(R.drawable.ic_leave, Tones.red, stringResource(R.string.disconnect), danger = true) { leaving = true }
             }
             Text(
                 stringResource(R.string.about_text, BuildConfig.VERSION_NAME), Modifier.fillMaxWidth().padding(Space.xl),
@@ -141,6 +152,10 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
             dismissButton = { TextButton({ erasing = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    if (speaking) LanguageDialog(AppLanguage.chosen(context), { speaking = false }) { tag ->
+        speaking = false
+        if (AppLanguage.choose(context, tag)) context.findActivity()?.recreate()
+    }
     if (changing) AddressDialog(data.server.orEmpty(), model::test, { changing = false }) { model.changeAddress(it) }
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
@@ -151,25 +166,33 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
     )
 }
 
+@Composable
+private fun languageName(tag: String) = AppLanguage.CHOICES.find { it.first == tag }?.second?.ifEmpty { null } ?: stringResource(R.string.language_phone)
+
+@Composable
+private fun LanguageDialog(chosen: String, onClose: () -> Unit, onChoose: (String) -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    icon = { Disc(R.drawable.ic_language, Tones.blue, 56.dp) },
+    title = { Text(stringResource(R.string.language)) },
+    text = {
+        Column(Modifier.selectableGroup()) {
+            for ((tag, _) in AppLanguage.CHOICES) Row(
+                Modifier.fillMaxWidth().selectable(tag == chosen, role = Role.RadioButton) { onChoose(tag) }.heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
+            ) { RadioButton(tag == chosen, null); Text(languageName(tag), style = MaterialTheme.typography.bodyLarge) }
+        }
+    },
+    confirmButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+)
+
+private tailrec fun Context.findActivity(): Activity? = this as? Activity ?: (this as? ContextWrapper)?.baseContext?.findActivity()
+
 /** A card that holds settings of the same kind. */
 @Composable
 private fun Group(content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxWidth().padding(top = Space.l), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = Space.xs), content = content)
     }
-}
-
-private val BLUE = Color(0xFF2F6FDE)
-private val AMBER = Color(0xFFC77700)
-private val GREEN = Color(0xFF2B8A4B)
-private val TEAL = Color(0xFF0E7C86)
-private val PURPLE = Color(0xFF7A52C7)
-private val RED = Color(0xFFC5392F)
-
-/** White drawing on a coloured disc: settings are found by colour before they are read. */
-@Composable
-private fun Disc(@DrawableRes icon: Int, color: Color, size: Dp = 40.dp) = Surface(Modifier.size(size), shape = CircleShape, color = color, contentColor = Color.White) {
-    AppIcon(icon, Modifier.padding(size / 5))
 }
 
 @Composable
@@ -188,7 +211,7 @@ private fun Item(
 @Composable
 private fun ServerCard(address: String, test: Load<Health>, change: Load<Unit>, onTest: () -> Unit, onChange: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val problem = (test as? Load.Failed)?.problem ?: if (test is Load.Ready && test.value.status != "ok") Problem.PREPARING else null
+    val problem = (test as? Load.Failed)?.problem ?: if (test is Load.Ready && test.value.status == "preparing") Problem.PREPARING else null
     val waiting = problem == Problem.PREPARING
     val failed = problem != null && !waiting
     Surface(
@@ -198,9 +221,9 @@ private fun ServerCard(address: String, test: Load<Health>, change: Load<Unit>, 
         Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.l)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
                 Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Disc(problem?.icon() ?: R.drawable.ic_server, if (failed) RED else if (waiting) AMBER else GREEN, 60.dp)
+                    Disc(problem?.icon() ?: R.drawable.ic_server, if (failed) Tones.red else if (waiting) Tones.amber else Tones.green, 60.dp)
                     if (test is Load.Ready && problem == null) Surface(Modifier.align(Alignment.BottomEnd).size(24.dp), shape = CircleShape, color = colors.surfaceContainer) {
-                        Surface(Modifier.padding(2.dp), shape = CircleShape, color = GREEN, contentColor = Color.White) { AppIcon(R.drawable.ic_check, Modifier.padding(2.dp), stringResource(R.string.server_connected)) }
+                        Surface(Modifier.padding(2.dp), shape = CircleShape, color = Tones.green, contentColor = Color.White) { AppIcon(R.drawable.ic_check, Modifier.padding(2.dp), stringResource(R.string.server_connected)) }
                     }
                 }
                 Column(Modifier.weight(1f)) {
@@ -219,13 +242,14 @@ private fun ServerCard(address: String, test: Load<Health>, change: Load<Unit>, 
                     Text(stringResource(R.string.address_kept, stringResource(it.problem.text())), style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            if (test is Load.Ready) ServiceRow(test.value.services)
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 Button(onTest, Modifier.weight(1f), enabled = test != Load.Loading) {
                     if (test == Load.Loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else AppIcon(R.drawable.ic_bolt, Modifier.size(18.dp))
-                    Text(stringResource(R.string.test), Modifier.padding(start = Space.s))
+                    DiscLabel(stringResource(R.string.test), Modifier.padding(start = Space.s))
                 }
                 FilledTonalButton(onChange, Modifier.weight(1f)) {
-                    AppIcon(R.drawable.ic_edit, Modifier.size(18.dp)); Text(stringResource(R.string.address), Modifier.padding(start = Space.s))
+                    AppIcon(R.drawable.ic_edit, Modifier.size(18.dp)); DiscLabel(stringResource(R.string.address), Modifier.padding(start = Space.s))
                 }
             }
         }

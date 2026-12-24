@@ -1,0 +1,110 @@
+package io.github.equusmap.ui
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.equusmap.MainViewModel
+import io.github.equusmap.R
+import io.github.equusmap.SearchFor
+import io.github.equusmap.data.AppData
+import io.github.equusmap.data.FavoriteKind
+import io.github.equusmap.ui.theme.Space
+
+@Composable
+fun SearchBar(place: String?, alert: Boolean, onSearch: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onSearch, Modifier.fillMaxWidth().heightIn(min = 60.dp), shape = RoundedCornerShape(30.dp), shadowElevation = 6.dp, color = colors.surface) {
+        Row(Modifier.padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
+            Disc(if (place == null) R.drawable.ic_search else R.drawable.ic_place, if (place == null) colors.primary else Tones.red, 44.dp)
+            Text(
+                place ?: stringResource(R.string.search_hint), Modifier.weight(1f).padding(horizontal = Space.m),
+                color = if (place == null) colors.onSurfaceVariant else colors.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium,
+            )
+            if (place == null) BadgedBox({ if (alert) Badge(Modifier.offset((-8).dp, 8.dp).size(12.dp)) }) { IconAction(R.drawable.ic_settings, R.string.settings, onClick = onSettings) }
+            else IconAction(R.drawable.ic_close, R.string.close, onClick = onClose)
+        }
+    }
+}
+
+/** The four things most done, near the thumb. */
+@Composable
+fun Dock(model: MainViewModel, data: AppData, modifier: Modifier, onFavorites: () -> Unit) {
+    Surface(modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+        Row(Modifier.padding(Space.s), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            for ((kind, label, missing) in listOf(
+                Triple(FavoriteKind.HOME, R.string.home, R.string.set_home), Triple(FavoriteKind.WORK, R.string.work, R.string.set_work),
+            )) {
+                val saved = data.visibleFavorites.find { it.kind == kind }
+                Tile(kind.icon(), kind.tone, label, if (saved == null) missing else label, saved == null, Modifier.weight(1f)) {
+                    if (saved != null) model.directions(null, saved.place) else model.openSearch(if (kind == FavoriteKind.HOME) SearchFor.HOME else SearchFor.WORK)
+                }
+            }
+            Tile(R.drawable.ic_star, Tones.purple, R.string.places_short, R.string.saved_places, false, Modifier.weight(1f), onFavorites)
+            Tile(R.drawable.ic_route, Tones.green, R.string.directions, R.string.directions, false, Modifier.weight(1f)) { model.directions(null, null) }
+        }
+    }
+}
+
+/** [add] marks a place that is still to be chosen. */
+@Composable
+private fun Tile(@DrawableRes icon: Int, color: Color, @StringRes label: Int, @StringRes spoken: Int, add: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val description = stringResource(spoken)
+    Column(
+        modifier.clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = description }.padding(vertical = Space.s),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        Box {
+            Disc(icon, color, 48.dp)
+            if (add) Surface(Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp).size(20.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = color) {
+                AppIcon(R.drawable.ic_zoom_in, Modifier.padding(2.dp))
+            }
+        }
+        DiscLabel(stringResource(label), Modifier.padding(horizontal = 2.dp))
+    }
+}
+
+/** What is wrong with one part of the server, while the rest works. */
+@Composable
+fun ServicesNotice(services: Map<String, String>, onOpen: () -> Unit) {
+    val down = SERVICES.filter { services[it.id] == "down" }
+    if (down.isEmpty()) return
+    val names = down.map { stringResource(it.label) }.joinToString()
+    Surface(onOpen, Modifier.widthIn(max = 420.dp), shape = RoundedCornerShape(24.dp), shadowElevation = 4.dp, color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.padding(Space.s).padding(end = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Disc(down.first().icon, Tones.red)
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(names, style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.service_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}

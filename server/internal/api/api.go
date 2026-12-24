@@ -32,6 +32,7 @@ var styles embed.FS
 type Config struct {
 	Version, DataDir, RoutingDir, FontsDir, PublicURL, PhotonURL, ValhallaURL, TransitURL string
 	HistoryEnabled                                                                        bool
+	SearchOff, RoutingOff, TransitOff                                                     bool // not wanted on this server
 }
 
 type server struct {
@@ -150,40 +151,6 @@ func read(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
 		fail(w, 400, "bad_request", "Invalid JSON body")
 	}
 	return err == nil
-}
-
-func (s *server) up(ctx context.Context, u string) bool {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
-	if err != nil {
-		return false
-	}
-	res, err := s.client.Do(req)
-	if err != nil {
-		return false
-	}
-	res.Body.Close()
-	return res.StatusCode == 200
-}
-
-func (s *server) health(w http.ResponseWriter, r *http.Request) {
-	var search, routing, transit bool
-	var wg sync.WaitGroup
-	wg.Go(func() { search = s.up(r.Context(), s.cfg.PhotonURL+"/status") })
-	wg.Go(func() { routing = s.up(r.Context(), s.cfg.ValhallaURL+"/status") })
-	wg.Go(func() { transit = s.hasTransit() && s.up(r.Context(), s.cfg.TransitURL+"/api/v1/health") })
-	wg.Wait()
-	_, err := os.Stat(s.tilesPath())
-	status := "ok"
-	if err != nil || !search || !routing {
-		status = "preparing"
-	}
-	reply(w, 200, map[string]any{
-		"name": "equusmap", "status": status, "version": s.cfg.Version, "api_version": APIVersion,
-		"services": map[string]bool{"map": err == nil, "search": search, "routing": routing},
-		"features": map[string]bool{"history": s.cfg.HistoryEnabled, "transit": transit},
-	})
 }
 
 // limiter allows a fixed number of failed pairings per minute for the whole server.
@@ -357,6 +324,9 @@ func common(in url.Values) url.Values {
 }
 
 func (s *server) search(w http.ResponseWriter, r *http.Request, _ store.Device) {
+	if refused(w, s.cfg.SearchOff, "SEARCH_ENABLED") {
+		return
+	}
 	in := r.URL.Query()
 	q := strings.TrimSpace(in.Get("q"))
 	if q == "" || len(q) > 300 {
@@ -375,6 +345,9 @@ func (s *server) search(w http.ResponseWriter, r *http.Request, _ store.Device) 
 }
 
 func (s *server) reverse(w http.ResponseWriter, r *http.Request, _ store.Device) {
+	if refused(w, s.cfg.SearchOff, "SEARCH_ENABLED") {
+		return
+	}
 	in := r.URL.Query()
 	lat, ok1 := coordinate(in, "lat", 90)
 	lon, ok2 := coordinate(in, "lon", 180)
@@ -389,6 +362,9 @@ func (s *server) reverse(w http.ResponseWriter, r *http.Request, _ store.Device)
 }
 
 func (s *server) route(w http.ResponseWriter, r *http.Request, _ store.Device) {
+	if refused(w, s.cfg.RoutingOff, "ROUTING_ENABLED") {
+		return
+	}
 	var body json.RawMessage
 	if !read(w, r, 65536, &body) {
 		return
@@ -410,10 +386,8 @@ func (s *server) forward(w http.ResponseWriter, r *http.Request, name, method, t
 	res, err := s.client.Do(req)
 	if err != nil {
 		if r.Context().Err() == nil {
-			// The error text holds the full URL, hence the query: never log it.
-			s.log.Warn("service unavailable", "service", name)
+			s.unavailable(w, name)
 		}
-		fail(w, 503, "service_unavailable", "The "+name+" service is not ready")
 		return
 	}
 	defer res.Body.Close()

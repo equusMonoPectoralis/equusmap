@@ -28,7 +28,7 @@ Map colours live in `server/styles/build.py`.
 
 ## Layout
 
-- The map fills the screen. The search bar floats at the top, with the layers button below it on the right. Position and route buttons sit bottom right, near the thumb.
+- The map fills the screen. The search bar floats at the top, with the layers button below it on the right. Home, work, places and directions are in a dock at the bottom, near the thumb, with the position button above it.
 - While a route is shown, its start and destination take the place of the search bar.
 - The layers button opens a panel: map colours, shops and places, buildings in 3D.
 - Sheets have three heights: summary, half, full. From 840 dp wide, they become a side panel.
@@ -36,10 +36,10 @@ Map colours live in `server/styles/build.py`.
 
 ## Drawings
 
-- The logo is a horseshoe around a navigation arrow. The same horseshoe marks the position on the map; it becomes the arrow while driving.
+- The logo is a horseshoe around a navigation arrow. The position is a blue dot on the map, and an arrow while driving.
 - A place is an orange pin; the destination of a route is the same pin with a chequered flag.
 - All other icons are Material Symbols, rounded.
-- In the settings, each group has its colour, on a disc with a white drawing.
+- White drawings on coloured discs, on every screen. A thing keeps its colour: home and car blue, work and walking amber, bicycle and routes green, public transport and saved places purple, destination and breakdown red, off grey.
 
 ## Connection
 

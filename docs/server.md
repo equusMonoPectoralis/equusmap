@@ -13,12 +13,30 @@ The image is built for x86-64 and ARM64; ARM64 has not been tested yet.
 
 ## Install
 
-Put `docker-compose.yml` and `example.env` in a folder, rename the second one `.env`, edit it, then:
+You need Docker with Compose, on any 64-bit x86 Linux machine: a home server, a NAS, a rented server.
 
-```sh
-docker compose up -d
-docker compose exec api equusmap pair
-```
+1. **Get the image.** None is published yet, so build it on the server:
+
+   ```sh
+   git clone https://github.com/equusMonoPectoralis/equusmap.git
+   cd equusmap/server
+   docker build -t equusmonopectoralis/equusmap-server:latest .
+   ```
+
+   If the server is too small to build, do this on another x86 machine and send the result: `docker save equusmonopectoralis/equusmap-server:latest | ssh SERVER docker load`. The server then only needs `docker-compose.yml` and `example.env`.
+
+2. **Settings.** `cp example.env .env`, then edit `.env`. The one to change is `PUBLIC_URL`: the address your phone will use, for example `http://192.168.1.20:8080`.
+
+3. **Start.**
+
+   ```sh
+   docker compose up -d
+   docker compose exec api equusmap pair
+   ```
+
+4. **Outside your home**, choose a way in [Reach it from outside](#reach-it-from-outside).
+
+The containers are named `equusmap-api-1`, `equusmap-photon-1` and so on.
 
 Connect the app with this code. It shows a world map, proposes the regions around you and gives the size of each one. The server then downloads and builds the region you choose, and the app shows the progress. An interrupted download resumes, and a restart does not rebuild anything.
 
@@ -38,7 +56,7 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 | `REGION_NAME`, `REGION_PBF_URL`, `REGION_ADDRESSES_URL`, `REGION_OUTLINE_URL` | For `custom`: name shown in the app, OpenStreetMap extract (.osm.pbf), [Photon dump](https://download1.graphhopper.com/public/) of the country (.jsonl.zst), Geofabrik outline (.poly) |
 | `SEARCH_LANGUAGES` | Languages of place names |
 | `PREPARE_MEMORY`, `PHOTON_MEMORY`, `ROUTING_THREADS` | Memory and processors |
-| `TRANSIT` | `false` turns public transport off and frees its memory |
+| `SEARCH_ENABLED`, `ROUTING_ENABLED`, `TRANSIT_ENABLED` | `false` turns a service off. See [Services](#services) |
 | `TRANSIT_FEEDS` | Addresses of more timetables (GTFS, .zip), separated by spaces |
 | `TRANSIT_REFRESH_DAYS` | Days between two searches for newer timetables, from 1 to 14 |
 | `HISTORY_ENABLED` | Accept the trips of phones that opted in. Off by default |
@@ -48,6 +66,27 @@ Everything is in `.env`. After a change: `docker compose up -d`.
 | `DATA_LOCATION`, `ROUTING_LOCATION`, `PHOTON_LOCATION`, `TRANSIT_LOCATION` | Advanced. Docker volumes, or folders such as `./data`. Create the folders first: `mkdir data && sudo chown 1000:1000 data`. Choose before the first start: changing later starts again from nothing |
 | `VALHALLA_VERSION`, `MOTIS_VERSION` | Advanced. Versions of the engines |
 | `CADDY_DOMAIN`, `CADDY_FLAGS`, `CADDY_HTTP_PORT`, `CADDY_HTTPS_PORT` | Only for the optional HTTPS proxy |
+
+## Services
+
+| Container | Work | Setting | When it stops |
+|---|---|---|---|
+| `api` | The only one the phone talks to; map, places, phones | always on | The app uses its offline areas |
+| `prepare` | Downloads and builds the data | always on | Nothing changes, the data gets older |
+| `photon` | Address search | `SEARCH_ENABLED`, `PHOTON_URL` | No search, except in offline areas |
+| `valhalla` | Routes | `ROUTING_ENABLED`, `VALHALLA_URL` | No new route, except in offline areas |
+| `transit` | Public transport | `TRANSIT_ENABLED`, `TRANSIT_URL` | Public transport is no longer offered |
+
+All are on by default, and one that fails never stops the others. Docker starts it again by itself.
+
+- **On (`true`) and not answering**: the app says which service has a problem.
+- **Off (`false`)**: the app says this server does not have it. The container stays but does nothing, and its memory is free. Turning the search off also avoids the address download.
+
+To add a service: set it to `true` in `.env`, then `docker compose up -d`. The data it needs is prepared first.
+
+The state of each one is in the settings of the app, and at `/api/v1/health`: `ok`, `preparing`, `down`, `off`, or `none` when no timetable exists for the region.
+
+To use a Photon, Valhalla or MOTIS that you already run, give its address in `PHOTON_URL`, `VALHALLA_URL` or `TRANSIT_URL`. It must hold the data of the same region. The Photon and Valhalla containers of equusMap then do nothing.
 
 ## Public transport
 
@@ -136,9 +175,12 @@ Any WireGuard server works: give the phone access to the private address of this
 
 ```sh
 docker compose exec -T api equusmap backup > equusmap-backup.db
-docker compose pull
+git pull
+docker build -t equusmonopectoralis/equusmap-server:latest .
 docker compose up -d
 ```
+
+Once images are published, `docker compose pull` will replace the two lines in the middle.
 
 To go back, set the previous `EQUUSMAP_VERSION` in `.env`, run `docker compose up -d`, and restore the backup if the app reports errors.
 
@@ -162,6 +204,55 @@ docker compose run --rm -T api restore < equusmap-backup.db
 docker compose start api
 ```
 
+## Home Assistant
+
+No add-on is needed: Home Assistant can read the server directly. This file warns you when a service stops and shows when to leave for a journey you often make. Put it in `packages/equusmap.yaml` and change the addresses and positions.
+
+```yaml
+rest:
+  - resource: http://192.168.1.20:8080/api/v1/health
+    scan_interval: 60
+    sensor:
+      - name: equusMap
+        unique_id: equusmap_status
+        value_template: "{{ value_json.status }}"
+        json_attributes_path: "$.services"
+        json_attributes: [map, search, routing, transit]
+  - resource: http://192.168.1.20:8080/api/v1/transit
+    method: POST
+    scan_interval: 300
+    headers:
+      Authorization: !secret equusmap_token
+      Content-Type: application/json
+    payload: '{"from": {"lat": 48.8566, "lon": 2.3522}, "to": {"lat": 48.8925, "lon": 2.2361}}'
+    sensor:
+      - name: Next journey
+        unique_id: equusmap_next_journey
+        device_class: timestamp
+        value_template: "{{ (value_json.journeys | first).startTime }}"
+
+automation:
+  - alias: equusMap has a problem
+    triggers:
+      - trigger: state
+        entity_id: sensor.equusmap
+        to: ["degraded", "unavailable"]
+        for: "00:05:00"
+    actions:
+      - action: persistent_notification.create
+        data:
+          message: "equusMap: {{ states('sensor.equusmap') }}"
+```
+
+`configuration.yaml` must have `homeassistant: {packages: !include_dir_named packages}`. The state alone needs no token. The journey does: create a code with `docker compose exec api equusmap pair`, exchange it, and copy the token to `secrets.yaml` as `equusmap_token: "Bearer TOKEN"`.
+
+```sh
+curl http://192.168.1.20:8080/api/v1/pair -H 'Content-Type: application/json' \
+  -d '{"code": "CODE", "device_name": "Home Assistant"}'
+```
+
+Remove this access at any time with `equusmap devices` and `equusmap revoke`.
+
 ## Remove everything
 
 `docker compose down -v` erases the map, people and places of this server.
@@ -172,7 +263,8 @@ docker compose start api
 |---|---|
 | The app says the server is preparing | `docker compose logs -f prepare` |
 | `prepare` stops without a message | Not enough memory: raise `PREPARE_MEMORY`, or free some |
-| Every service at once | `docker compose ps` shows which one is not healthy |
+| The app says a service has stopped | `docker compose ps` shows which one is not healthy, `docker compose logs NAME` tells why |
+| `docker compose up` cannot find the image | Build it first: see [Install](#install) |
 | No public transport in the app | `docker compose logs prepare transit`. Maybe no open timetable, or not enough memory |
 | Address unknown | OpenStreetMap may not have it: [add it](https://www.openstreetmap.org) |
 

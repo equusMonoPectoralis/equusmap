@@ -14,6 +14,7 @@ import com.stadiamaps.ferrostar.core.http.OkHttpClientProvider
 import com.stadiamaps.ferrostar.core.location.NavigationLocationProviding
 import com.stadiamaps.ferrostar.core.location.toAndroidLocation
 import io.github.equusmap.R
+import io.github.equusmap.AppLanguage
 import io.github.equusmap.data.AppStore
 import io.github.equusmap.data.Place
 import io.github.equusmap.data.TravelMode
@@ -68,7 +69,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private val phone = PhoneLocation(context)
     private val guidance = MutableStateFlow<Guidance?>(null)
     val state: StateFlow<Guidance?> = guidance.asStateFlow()
-    private val language = context.getString(R.string.guidance_language)
+    private val language get() = AppLanguage.wrap(context).getString(R.string.guidance_language)
     var voice: VoiceGuide? = null
         private set
     private var core: FerrostarCore? = null

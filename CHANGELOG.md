@@ -8,11 +8,16 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 - Offline areas: map, search, routes and rerouting on the phone when the server does not answer.
 - Android Auto: saved places, search, routes and guidance on the screen of the car.
 - The map of the server is chosen in the app, on a world map, among 524 regions; the preparation is followed from the phone. `REGION` in `.env` still works and takes priority.
-- Public transport where open timetables exist: journeys with lines, colours, changes and stops, now or at a chosen time. The server finds the timetables of its region and renews them by itself. `TRANSIT` and `TRANSIT_FEEDS` in `.env`.
+- Public transport where open timetables exist: journeys with lines, colours, changes and stops, now or at a chosen time. The server finds the timetables of its region and renews them by itself. `TRANSIT_ENABLED` and `TRANSIT_FEEDS` in `.env`.
+- `SEARCH_ENABLED`, `ROUTING_ENABLED` and `TRANSIT_ENABLED` in `.env`. The app shows the state of each service, says which one has stopped, and goes on without it.
+- Choice of the language: English, French, and a first version in Kabyle.
+- Example for Home Assistant in the server guide.
 - Layers panel: map colours, shops and places, buildings in 3D.
 - Routes and guidance by bicycle and on foot, with and without the server. The times are shown side by side.
 
 ### Changed
+- New main screen with a dock near the thumb, new directions, new choice of day and time. Arrival time on each route.
+- `/api/v1/health`: `services` gives a state instead of true or false, `status` can be `degraded`. The app and the server must be updated together.
 - Top bar with a back button on the settings and the lists; the cards of the settings no longer have titles.
 - More settings in `.env`: addresses between containers, storage folders, versions of the engines, days between two timetable updates, ports of the HTTPS proxy.
 - Settings in coloured groups, with the state of the server at the top and a test button, also when typing an address.

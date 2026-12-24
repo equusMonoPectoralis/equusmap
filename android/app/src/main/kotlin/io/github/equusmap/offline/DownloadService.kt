@@ -5,9 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import io.github.equusmap.AppLanguage
 import io.github.equusmap.EquusApp
 import io.github.equusmap.MainActivity
 import io.github.equusmap.R
@@ -22,6 +24,8 @@ import kotlinx.coroutines.launch
 /** Shows the progress and lets the download continue when the app is not on screen. */
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
 
     override fun onBind(intent: Intent?): IBinder? = null
 

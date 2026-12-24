@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -55,6 +56,8 @@ fun Problem.text(): Int = when (this) {
     Problem.AREA_GONE, Problem.INTERRUPTED -> R.string.problem_interrupted
     Problem.NO_SPACE -> R.string.problem_no_space
     Problem.SERVER -> R.string.problem_server
+    Problem.SERVICE_DOWN -> R.string.problem_service_down
+    Problem.SERVICE_OFF -> R.string.problem_service_off
 }
 
 /** Each problem has its own drawing, so that it can be told at a glance. */
@@ -68,7 +71,7 @@ fun Problem.icon(): Int = when (this) {
     Problem.NO_ROUTE, Problem.TOO_FAR -> R.drawable.ic_route
     Problem.EMPTY_AREA -> R.drawable.ic_world
     Problem.AREA_GONE, Problem.INTERRUPTED, Problem.NO_SPACE -> R.drawable.ic_download
-    Problem.NOT_EQUUSMAP, Problem.HISTORY_OFF, Problem.SERVER -> R.drawable.ic_alert
+    Problem.NOT_EQUUSMAP, Problem.HISTORY_OFF, Problem.SERVER, Problem.SERVICE_DOWN, Problem.SERVICE_OFF -> R.drawable.ic_alert
 }
 
 /** One drawing, one sentence, one way out. */
@@ -86,10 +89,13 @@ fun Message(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifier,
 }
 
 @Composable
-fun ProblemMessage(problem: Problem, modifier: Modifier = Modifier, onRetry: () -> Unit) = Message(
-    problem.icon(),
-    stringResource(problem.text()), modifier, stringResource(R.string.retry), onRetry,
-)
+fun ProblemMessage(problem: Problem, modifier: Modifier = Modifier, onRetry: () -> Unit) {
+    val browser = LocalUriHandler.current
+    val off = problem == Problem.SERVICE_OFF // trying again would change nothing
+    Message(problem.icon(), stringResource(problem.text()), modifier, stringResource(if (off) R.string.open_guide else R.string.retry)) {
+        if (off) browser.openUri(SERVICES_GUIDE) else onRetry()
+    }
+}
 
 @Composable
 fun distanceText(meters: Double): String {

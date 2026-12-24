@@ -51,7 +51,9 @@ The file is `app/build/outputs/apk/debug/app-debug.apk`. See the [app guide](doc
 | Saved places, optional sync, export and import | yes | |
 | Trip history, off by default | yes | |
 | Offline areas: map, search, routes, guidance | yes (0.2) | |
-| French | | 0.3 |
+| English, French; Kabyle (first version) | yes | |
+| Each service can be turned off, and one that fails does not stop the others | yes | |
+| [Home Assistant](docs/server.md#home-assistant), without add-on | yes | |
 | Restaurants, fuel and charging along the way | | 0.4 |
 | Public transport, where timetables are open | yes | |
 

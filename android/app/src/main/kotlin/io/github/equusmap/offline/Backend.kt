@@ -39,10 +39,10 @@ class Backend(context: Context, val areas: Areas) {
 
     /** True while the server cannot be reached. */
     val offline: StateFlow<Boolean> = away.asStateFlow()
-    private val journeysKnown = MutableStateFlow(false)
+    private val states = MutableStateFlow(emptyMap<String, String>())
 
-    /** Whether the server has timetables. */
-    val transit: StateFlow<Boolean> = journeysKnown.asStateFlow()
+    /** State of each service of the server: ok, preparing, down, off or none. Empty until it told. */
+    val services: StateFlow<Map<String, String>> = states.asStateFlow()
     private var probe: Job? = null
 
     var client: ServerClient? = null
@@ -50,7 +50,7 @@ class Backend(context: Context, val areas: Areas) {
             field = value
             value?.onFailure = { scope.launch { if (!away.value && checking?.isActive != true) checking = launch { check() } } }
             away.value = network.activeNetwork == null
-            journeysKnown.value = false
+            states.value = emptyMap()
             retry()
         }
 
@@ -92,8 +92,7 @@ class Backend(context: Context, val areas: Areas) {
     private suspend fun check() {
         val c = client ?: return
         try {
-            val health = c.quick.health()
-            journeysKnown.value = health.features["transit"] == true
+            states.value = c.quick.health().services
             away.value = false
         } catch (e: ServerException) {
             if (e.problem == Problem.UNREACHABLE) lost()
@@ -106,8 +105,12 @@ class Backend(context: Context, val areas: Areas) {
         return try {
             remote(if (local != null) c.quick else c).also { away.value = false }
         } catch (e: ServerException) {
-            if (e.problem != Problem.UNREACHABLE) throw e
-            lost()
+            when (e.problem) {
+                Problem.UNREACHABLE -> lost()
+                // The server is there without this service: the phone may still know, and the state is worth another look.
+                Problem.SERVICE_DOWN, Problem.SERVICE_OFF, Problem.PREPARING -> scope.launch { check() }
+                else -> throw e
+            }
             withContext(Dispatchers.Default) { (local ?: throw e)() }
         }
     }

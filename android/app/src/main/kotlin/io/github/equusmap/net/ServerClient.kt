@@ -40,7 +40,7 @@ import okhttp3.Response
 
 /** What went wrong, in terms the user can act on. */
 enum class Problem {
-    UNREACHABLE, CERTIFICATE, NOT_EQUUSMAP, TOO_OLD, WRONG_CODE, TOO_MANY_ATTEMPTS, SIGNED_OUT, PREPARING, NO_ROUTE, TOO_FAR, HISTORY_OFF, SERVER,
+    UNREACHABLE, CERTIFICATE, NOT_EQUUSMAP, TOO_OLD, WRONG_CODE, TOO_MANY_ATTEMPTS, SIGNED_OUT, PREPARING, NO_ROUTE, TOO_FAR, HISTORY_OFF, SERVER, SERVICE_DOWN, SERVICE_OFF,
     EMPTY_AREA, AREA_GONE, NO_SPACE, INTERRUPTED,
 }
 
@@ -52,7 +52,8 @@ data class Health(
     val status: String,
     val version: String,
     @SerialName("api_version") val apiVersion: Int,
-    val services: Map<String, Boolean> = emptyMap(),
+    /** ok, preparing, down, off or none, for map, search, routing and transit. */
+    val services: Map<String, String> = emptyMap(),
     val features: Map<String, Boolean> = emptyMap(),
 )
 
@@ -324,6 +325,8 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
         status == 403 && "invalid_code" in body -> Problem.WRONG_CODE
         status == 403 && "history_disabled" in body -> Problem.HISTORY_OFF
         status == 429 -> Problem.TOO_MANY_ATTEMPTS
+        "service_off" in body -> Problem.SERVICE_OFF
+        "service_down" in body -> Problem.SERVICE_DOWN
         status == 503 -> Problem.PREPARING
         status == 400 && ("DistanceExceeded" in body || "max distance" in body) -> Problem.TOO_FAR
         status == 400 && ("NoRoute" in body || "NoSegment" in body) -> Problem.NO_ROUTE

@@ -5,10 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.text.format.DateFormat
+import io.github.equusmap.AppLanguage
 import io.github.equusmap.EquusApp
 import io.github.equusmap.MainActivity
 import io.github.equusmap.R
@@ -30,6 +32,8 @@ class NavigationService : Service() {
     private val navigator get() = (application as EquusApp).navigator
 
     private data class Content(val title: String, val text: String, val icon: Int)
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
 
     override fun onBind(intent: Intent?): IBinder? = null
 

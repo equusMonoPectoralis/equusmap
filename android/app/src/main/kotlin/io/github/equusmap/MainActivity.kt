@@ -1,5 +1,6 @@
 package io.github.equusmap
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -18,6 +19,8 @@ import io.github.equusmap.ui.theme.isDark
 
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()

@@ -54,6 +54,9 @@ func env(key, def string) string {
 	return def
 }
 
+// enabled reads a setting that is on unless it says false.
+func enabled(key string) bool { return env(key, "true") != "false" }
+
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
@@ -210,6 +213,9 @@ func serve(ctx context.Context) error {
 				PhotonURL:      env("PHOTON_URL", "http://photon:2322"),
 				ValhallaURL:    env("VALHALLA_URL", "http://valhalla:8002"),
 				TransitURL:     env("TRANSIT_URL", "http://transit:8080"),
+				SearchOff:      !enabled("SEARCH_ENABLED"),
+				RoutingOff:     !enabled("ROUTING_ENABLED"),
+				TransitOff:     !enabled("TRANSIT_ENABLED"),
 				HistoryEnabled: env("HISTORY_ENABLED", "false") == "true",
 			}, db, log),
 			ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute,
@@ -274,7 +280,7 @@ func prepareData(ctx context.Context, args []string) error {
 	}
 	c := prepare.Config{
 		Region: r, DataDir: dataDir(), RoutingDir: env("ROUTING_DIR", "/routing"), PhotonDir: env("PHOTON_DIR", "/photon"),
-		TransitDir: env("TRANSIT_DIR", "/transit"), Transit: env("TRANSIT", "true") == "true", TransitFeeds: strings.Fields(os.Getenv("TRANSIT_FEEDS")),
+		TransitDir: env("TRANSIT_DIR", "/transit"), Transit: enabled("TRANSIT_ENABLED"), NoSearch: !enabled("SEARCH_ENABLED"), TransitFeeds: strings.Fields(os.Getenv("TRANSIT_FEEDS")),
 		TransitRefresh: time.Duration(days) * 24 * time.Hour,
 		PlanetilerJar:  env("PLANETILER_JAR", "/app/planetiler.jar"), PhotonJar: env("PHOTON_JAR", "/app/photon.jar"),
 		ToolVersion: env("MAP_TOOL_VERSION", "unknown"), Memory: env("PREPARE_MEMORY", "2g"),
@@ -311,11 +317,15 @@ func filter(args []string) error {
 	return err
 }
 
-// photon waits for the first index, then becomes the search engine.
 // photon runs the search engine, and restarts it when a new index takes the place of the old one.
 func photon(ctx context.Context) error {
 	dir := filepath.Join(env("PHOTON_DIR", "/photon"), "photon_data")
 	log := logger()
+	if !enabled("SEARCH_ENABLED") || !strings.Contains(env("PHOTON_URL", "//photon:"), "//photon:") {
+		log.Info("not used: SEARCH_ENABLED is false, or PHOTON_URL names another engine")
+		<-ctx.Done()
+		return nil
+	}
 	for told := false; ctx.Err() == nil; {
 		index, err := os.Stat(dir)
 		if err != nil {
