@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -39,7 +38,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,7 +95,12 @@ fun AppScreen(model: MainViewModel, dark: Boolean) {
     val state by model.state.collectAsStateWithLifecycle()
     val data by model.data.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(Page.MAP) }
+    // These two are opened from the map and from the settings, and go back there.
+    var origin by rememberSaveable { mutableStateOf(Page.MAP) }
+    // The settings stay where they were scrolled while one of their pages is open.
     val pages = rememberSaveableStateHolder()
+    val open = { next: Page -> if (next == Page.FAVORITES || next == Page.REGION) origin = page; if (next == Page.MAP) pages.removeState(Page.SETTINGS); page = next }
+    val back = { page = origin }
     val client = model.client
     val setup by model.setup.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -104,16 +108,16 @@ fun AppScreen(model: MainViewModel, dark: Boolean) {
     val server = setup
     when {
         data.sealedToken == null || client == null -> ConnectScreen(model, state, data.server)
-        server != null && page == Page.REGION -> RegionScreen(model, server, dark) { page = Page.MAP }
+        server != null && page == Page.REGION -> RegionScreen(model, server, dark, back)
         server != null && !server.mapReady && server.state == "choose" && server.canChoose -> RegionScreen(model, server, dark, null)
-        server != null && !server.mapReady -> PreparingScreen(model, server, dark) { page = Page.REGION }
-        page == Page.SETTINGS -> SettingsScreen(model, state, data) { page = it }
-        page == Page.FAVORITES -> FavoritesScreen(model, data) { page = it }
+        server != null && !server.mapReady -> PreparingScreen(model, server, dark) { open(Page.REGION) }
+        page == Page.SETTINGS -> pages.SaveableStateProvider(Page.SETTINGS) { SettingsScreen(model, state, data, open) }
+        page == Page.FAVORITES -> FavoritesScreen(model, data, back, open)
         page == Page.HISTORY -> HistoryScreen(model, state, data) { page = it }
         page == Page.AREAS -> AreasScreen(model, state) { page = it }
         page == Page.AREA -> AreaPicker(model, state, dark) { page = it }
         // The map keeps its place while another page is open.
-        else -> pages.SaveableStateProvider(Page.MAP) { MapScreen(model, state, data, dark) { page = it } }
+        else -> pages.SaveableStateProvider(Page.MAP) { MapScreen(model, state, data, dark, open) }
     }
 }
 
@@ -308,18 +312,12 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
 
     if (layers) LayersSheet(data, model::update) { layers = false }
     if (explainLocation) {
-        AlertDialog(
-            onDismissRequest = { explainLocation = false },
-            icon = { AppIcon(R.drawable.ic_locate) },
-            title = { Text(stringResource(R.string.location_title)) },
-            text = { Text(stringResource(R.string.location_text)) },
-            confirmButton = {
-                TextButton({
-                    explainLocation = false
-                    ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }) { Text(stringResource(R.string.location_allow)) }
+        AppDialog(
+            R.drawable.ic_locate, Tones.blue, stringResource(R.string.location_title), { explainLocation = false }, stringResource(R.string.location_text),
+            stringResource(R.string.location_allow), onConfirm = {
+                explainLocation = false
+                ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             },
-            dismissButton = { TextButton({ explainLocation = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

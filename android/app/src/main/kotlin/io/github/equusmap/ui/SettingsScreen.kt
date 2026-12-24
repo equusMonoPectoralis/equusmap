@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -38,7 +38,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -142,16 +142,9 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
     }
     erasing?.let { what ->
         val phone = what == R.string.erase_phone
-        AlertDialog(
-            onDismissRequest = { erasing = null },
-            title = { Text(stringResource(what)) },
-            text = { Text(stringResource(if (phone) R.string.erase_phone_text else R.string.erase_server_text)) },
-            confirmButton = {
-                TextButton({ erasing = null; if (phone) model.erasePhone() else model.eraseServer() }) {
-                    Text(stringResource(R.string.erase), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton({ erasing = null }) { Text(stringResource(R.string.cancel)) } },
+        AppDialog(
+            R.drawable.ic_delete, Tones.red, stringResource(what), { erasing = null }, stringResource(if (phone) R.string.erase_phone_text else R.string.erase_server_text),
+            stringResource(R.string.erase), danger = true, onConfirm = { erasing = null; if (phone) model.erasePhone() else model.eraseServer() },
         )
     }
     if (speaking) LanguageDialog(AppLanguage.chosen(context), { speaking = false }) { tag ->
@@ -159,33 +152,40 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
         if (AppLanguage.choose(context, tag)) context.findActivity()?.recreate()
     }
     if (changing) AddressDialog(data.server.orEmpty(), model::test, { changing = false }) { model.changeAddress(it) }
-    if (leaving) AlertDialog(
-        onDismissRequest = { leaving = false },
-        title = { Text(stringResource(R.string.disconnect)) },
-        text = { Text(stringResource(R.string.disconnect_text)) },
-        confirmButton = { TextButton({ leaving = false; model.disconnect(); onClose() }) { Text(stringResource(R.string.disconnect)) } },
-        dismissButton = { TextButton({ leaving = false }) { Text(stringResource(R.string.cancel)) } },
+    if (leaving) AppDialog(
+        R.drawable.ic_leave, Tones.red, stringResource(R.string.disconnect), { leaving = false }, stringResource(R.string.disconnect_text),
+        stringResource(R.string.disconnect_short), danger = true, onConfirm = { leaving = false; model.disconnect(); onClose() },
     )
 }
 
 @Composable
 private fun languageName(tag: String) = AppLanguage.CHOICES.find { it.first == tag }?.second?.ifEmpty { null } ?: stringResource(R.string.language_phone)
 
+@DrawableRes
+private fun flag(tag: String): Int? = when (tag) { "en" -> R.drawable.flag_en; "fr" -> R.drawable.flag_fr; "kab" -> R.drawable.flag_kab; else -> null }
+
 @Composable
-private fun LanguageDialog(chosen: String, onClose: () -> Unit, onChoose: (String) -> Unit) = AlertDialog(
-    onDismissRequest = onClose,
-    icon = { Disc(R.drawable.ic_language, Tones.blue, 56.dp) },
-    title = { Text(stringResource(R.string.language)) },
-    text = {
-        Column(Modifier.selectableGroup()) {
-            for ((tag, _) in AppLanguage.CHOICES) Row(
-                Modifier.fillMaxWidth().selectable(tag == chosen, role = Role.RadioButton) { onChoose(tag) }.heightIn(min = 52.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
-            ) { RadioButton(tag == chosen, null); Text(languageName(tag), style = MaterialTheme.typography.bodyLarge) }
+private fun LanguageDialog(chosen: String, onClose: () -> Unit, onChoose: (String) -> Unit) = AppDialog(R.drawable.ic_language, Tones.blue, stringResource(R.string.language), onClose) {
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        for ((tag, _) in AppLanguage.CHOICES) {
+            val on = tag == chosen
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).selectable(on, role = Role.RadioButton) { onChoose(tag) },
+                shape = RoundedCornerShape(20.dp), color = if (on) colors.secondaryContainer else colors.surfaceContainerHigh,
+                contentColor = if (on) colors.onSecondaryContainer else colors.onSurface, border = if (on) BorderStroke(2.dp, colors.primary) else null,
+            ) {
+                Row(Modifier.heightIn(min = 60.dp).padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+                    val flag = flag(tag)
+                    if (flag != null) Image(painterResource(flag), null, Modifier.size(36.dp, 26.dp).clip(RoundedCornerShape(6.dp)))
+                    else Box(Modifier.size(36.dp, 26.dp), Alignment.Center) { AppIcon(R.drawable.ic_settings) }
+                    Text(languageName(tag), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (on) AppIcon(R.drawable.ic_check)
+                }
+            }
         }
-    },
-    confirmButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
-)
+    }
+}
 
 private tailrec fun Context.findActivity(): Activity? = this as? Activity ?: (this as? ContextWrapper)?.baseContext?.findActivity()
 

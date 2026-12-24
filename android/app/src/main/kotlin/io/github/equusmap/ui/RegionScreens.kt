@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -176,12 +175,9 @@ fun RegionScreen(model: MainViewModel, setup: Setup, dark: Boolean, onBack: (() 
             }
         }
     }
-    if (confirm && region != null) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text(region.title(locale)) },
-        text = { Text(stringResource(R.string.replace_map)) },
-        confirmButton = { TextButton({ confirm = false; model.chooseRegion(region.id); onBack?.invoke() }) { Text(stringResource(R.string.use_map)) } },
-        dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.cancel)) } },
+    if (confirm && region != null) AppDialog(
+        R.drawable.ic_world, Tones.green, region.title(locale), { confirm = false }, stringResource(R.string.replace_map),
+        stringResource(R.string.use_map), onConfirm = { confirm = false; model.chooseRegion(region.id); onBack?.invoke() },
     )
 }
 

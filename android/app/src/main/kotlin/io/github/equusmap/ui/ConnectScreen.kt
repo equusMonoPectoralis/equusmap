@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -31,7 +31,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -165,13 +164,8 @@ fun ConnectScreen(model: MainViewModel, state: UiState, lastServer: String?) {
 }
 
 @Composable
-private fun HttpDialog(url: HttpUrl, onCancel: () -> Unit, onAccept: () -> Unit) = AlertDialog(
-    onDismissRequest = onCancel,
-    title = { Text(stringResource(R.string.http_title)) },
-    text = { Text(stringResource(R.string.http_text, url.host)) },
-    confirmButton = { TextButton(onAccept) { Text(stringResource(R.string.http_accept)) } },
-    dismissButton = { TextButton(onCancel) { Text(stringResource(R.string.cancel)) } },
-)
+private fun HttpDialog(url: HttpUrl, onCancel: () -> Unit, onAccept: () -> Unit) =
+    AppDialog(R.drawable.ic_lock, Tones.amber, stringResource(R.string.http_title), onCancel, stringResource(R.string.http_text, url.host), stringResource(R.string.http_accept), onConfirm = onAccept)
 
 /** Tells whether a server answers at [address], before anything is saved. */
 @Composable
@@ -214,29 +208,21 @@ fun AddressDialog(current: String, test: suspend (HttpUrl) -> Load<Health>, onCl
     // Kept as text: the question must survive a rotation.
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     confirm?.toHttpUrlOrNull()?.let { url -> HttpDialog(url, onClose) { onAddress(url); onClose() }; return }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.change_address)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                OutlinedTextField(
-                    address, { address = it; error = null }, singleLine = true, label = { Text(stringResource(R.string.server_address)) },
-                    isError = error != null, supportingText = { Text(stringResource(error ?: R.string.change_address_text)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                )
-                AddressTest(address, test)
-            }
-        },
-        confirmButton = {
-            TextButton({
-                when (val check = checkAddress(address)) {
-                    is AddressCheck.Secure -> { onAddress(check.url); onClose() }
-                    is AddressCheck.NeedsConfirmation -> confirm = check.url.toString()
-                    AddressCheck.InsecurePublic -> error = R.string.address_insecure
-                    AddressCheck.Invalid -> error = R.string.address_invalid
-                }
-            }) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
-    )
+    fun save() = when (val check = checkAddress(address)) {
+        is AddressCheck.Secure -> { onAddress(check.url); onClose() }
+        is AddressCheck.NeedsConfirmation -> confirm = check.url.toString()
+        AddressCheck.InsecurePublic -> error = R.string.address_insecure
+        AddressCheck.Invalid -> error = R.string.address_invalid
+    }
+    AppDialog(
+        R.drawable.ic_server, Tones.blue, stringResource(R.string.change_address), onClose, stringResource(R.string.change_address_text),
+        stringResource(R.string.save), enabled = address.isNotBlank(), onConfirm = ::save,
+    ) {
+        OutlinedTextField(
+            address, { address = it; error = null }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp), label = { Text(stringResource(R.string.server_address)) },
+            isError = error != null, supportingText = error?.let { { Text(stringResource(it)) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+        )
+        AddressTest(address, test)
+    }
 }

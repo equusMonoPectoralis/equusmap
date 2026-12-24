@@ -1,0 +1,7 @@
+<!-- The Amazigh flag. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="36dp" android:height="26dp" android:viewportWidth="36" android:viewportHeight="26">
+    <path android:fillColor="#FF2A8FD0" android:pathData="M0,0h36v8.67h-36z" />
+    <path android:fillColor="#FF5DB345" android:pathData="M0,8.67h36v8.67h-36z" />
+    <path android:fillColor="#FFF9D616" android:pathData="M0,17.33h36v8.67h-36z" />
+    <path android:strokeColor="#FFD9232E" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M18,4V22M11.5,5C11.5,13 24.5,13 24.5,5M11.5,21C11.5,13 24.5,13 24.5,21" />
+</vector>

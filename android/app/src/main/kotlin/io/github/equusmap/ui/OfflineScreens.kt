@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -28,7 +29,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.equusmap.Load
@@ -74,6 +75,7 @@ import io.github.equusmap.offline.Phase
 import io.github.equusmap.offline.kilometers
 import io.github.equusmap.offline.percent
 import io.github.equusmap.ui.theme.Space
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,11 +122,9 @@ fun AreasScreen(model: MainViewModel, state: UiState, onPage: (Page) -> Unit) {
         }
     }
     removing?.let { area ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text(stringResource(R.string.remove_area, area.name)) },
-            confirmButton = { TextButton({ removing = null; model.removeArea(area) }) { Text(stringResource(R.string.delete)) } },
-            dismissButton = { TextButton({ removing = null }) { Text(stringResource(R.string.cancel)) } },
+        AppDialog(
+            R.drawable.ic_delete, Tones.red, stringResource(R.string.remove_area, area.name), { removing = null },
+            confirm = stringResource(R.string.delete), danger = true, onConfirm = { removing = null; model.removeArea(area) },
         )
     }
 }
@@ -155,6 +155,13 @@ private fun DownloadCard(d: Download, onRetry: () -> Unit, onCancel: () -> Unit)
     }
 }
 
+/** The same area, but for less than a hundredth of its size. */
+private fun Region.near(o: Region): Boolean {
+    val x = (east - west) / 100
+    val y = (north - south) / 100
+    return abs(west - o.west) < x && abs(east - o.east) < x && abs(south - o.south) < y && abs(north - o.north) < y
+}
+
 /** Choice of an area: what the frame shows is what is kept. */
 @Composable
 fun AreaPicker(model: MainViewModel, state: UiState, dark: Boolean, onPage: (Page) -> Unit) {
@@ -165,7 +172,9 @@ fun AreaPicker(model: MainViewModel, state: UiState, dark: Boolean, onPage: (Pag
     var frame by remember { mutableStateOf<Region?>(null) }
     var top by remember { mutableIntStateOf(0) }
     var bottom by remember { mutableIntStateOf(0) }
+    // The size of the previous frame stays until the next one is known.
     var framed by remember { mutableStateOf<Load<AreaSize>>(Load.Idle) }
+    var measuring by remember { mutableStateOf(true) }
     var whole by remember { mutableStateOf<Load<AreaSize>>(Load.Idle) }
     val scope = rememberCoroutineScope()
     BackHandler { onPage(Page.AREAS) }
@@ -173,9 +182,10 @@ fun AreaPicker(model: MainViewModel, state: UiState, dark: Boolean, onPage: (Pag
     suspend fun measure(b: Region): Load<AreaSize> = try { Load.Ready(client.areaSize(b)) } catch (e: ServerException) { Load.Failed(e.problem) }
     LaunchedEffect(frame) {
         val b = frame ?: return@LaunchedEffect
-        framed = Load.Loading
+        measuring = true
         delay(300)
         framed = measure(b)
+        measuring = false
     }
     LaunchedEffect(region) { if (region != null) whole = measure(region) }
 
@@ -201,7 +211,7 @@ fun AreaPicker(model: MainViewModel, state: UiState, dark: Boolean, onPage: (Pag
                     override fun onRouteTap(index: Int) = Unit
                     override fun onMoved(centre: Point) = Unit
                     override fun onTrackingLost() = Unit
-                    override fun onFrame(shown: Region) { frame = shown }
+                    override fun onFrame(shown: Region) { if (frame?.near(shown) != true) frame = shown }
                 }
             },
             stringResource(R.string.map_description), Modifier.fillMaxSize(),
@@ -231,11 +241,14 @@ fun AreaPicker(model: MainViewModel, state: UiState, dark: Boolean, onPage: (Pag
                         else -> stringResource(R.string.area_measuring)
                     },
                     color = if (framed is Load.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Always the same height: this panel decides what the frame holds, and so the size written here.
+                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
+                Box(Modifier.fillMaxWidth().height(4.dp)) { if (measuring) LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) {
                     Text(stringResource(R.string.mobile_data), color = MaterialTheme.colorScheme.error)
                 }
-                Button({ frame?.let { b -> size?.let { choose(b, it, null) } } }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = size != null) {
+                Button({ frame?.let { b -> size?.let { choose(b, it, null) } } }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = size != null && !measuring) {
                     Text(stringResource(R.string.download_area))
                 }
                 (whole as? Load.Ready)?.value?.let { w ->

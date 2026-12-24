@@ -289,4 +289,5 @@
     <string name="europe">Europe</string>
     <string name="north_america">Amérique du Nord</string>
     <string name="south_america">Amérique du Sud</string>
+    <string name="disconnect_short">Déconnecter</string>
 </resources>

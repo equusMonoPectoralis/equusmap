@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -130,17 +128,10 @@ private fun ServiceRow(services: Map<String, String>) {
     val state = services[shown.id]
     val look = look(state)
     val browser = LocalUriHandler.current
-    AlertDialog(
-        onDismissRequest = { open = null },
-        icon = { Disc(shown.icon, look.tone, 56.dp) },
-        title = { Text(stringResource(shown.label)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                Text(stringResource(look.text))
-                if (state == "off" && shown.setting != null) Text(stringResource(R.string.state_off_setting, shown.setting))
-            }
-        },
-        confirmButton = { TextButton({ open = null }) { Text(stringResource(R.string.close)) } },
-        dismissButton = if (state == "ok" || state == "preparing") null else ({ TextButton({ open = null; browser.openUri(SERVICES_GUIDE) }) { Text(stringResource(R.string.open_guide)) } }),
+    val help = state != "ok" && state != "preparing"
+    AppDialog(
+        shown.icon, look.tone, stringResource(shown.label), { open = null },
+        listOfNotNull(stringResource(look.text), shown.setting?.takeIf { state == "off" }?.let { stringResource(R.string.state_off_setting, it) }).joinToString("\n\n"),
+        if (help) stringResource(R.string.open_guide) else null, onConfirm = { open = null; browser.openUri(SERVICES_GUIDE) }, dismiss = stringResource(R.string.close),
     )
 }

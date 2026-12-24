@@ -53,6 +53,7 @@ Not verified: a real phone away from home, a country the size of France, memory 
 | T12 | World behind the region | Choice with sizes: region only, region and simple world map (countries, cities, main roads), whole world | Size measured and shown before the download | | to do |
 | T13 | Point on the map | For a missing address, or without the position | Emulator, light and dark | feature/release-and-look | done |
 | T14 | One image, plain compose file | Engines started and watched by the server | Unit tests; install test with 26 checks | feature/release-and-look | done |
+| T15 | Dialogs and way back | One look for every question, languages with flags, pages go back to where they were opened, steady choice of an offline area | Emulator, light and dark, French and Kabyle | feature/release-and-look | done |
 | T4 | Languages | Choice in the app; French and Kabyle complete; Kabyle to be read again by a speaker | Android 10 and 16 emulators; every text present in French | feature/services-and-languages | done |
 | T9 | Services | On or off in `.env`, state of each one in the app, breakdown isolated | Install test with a service stopped and all turned off; emulator | feature/services-and-languages | done |
 | T10 | Look | Dock, directions, day and time | Light, dark, large font | feature/services-and-languages | done |

@@ -82,7 +82,7 @@ fun PageFrame(title: Int, onBack: () -> Unit, snackbar: SnackbarHostState? = nul
 }
 
 @Composable
-fun FavoritesScreen(model: MainViewModel, data: AppData, onPage: (Page) -> Unit) {
+fun FavoritesScreen(model: MainViewModel, data: AppData, onBack: () -> Unit, onPage: (Page) -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -111,7 +111,7 @@ fun FavoritesScreen(model: MainViewModel, data: AppData, onPage: (Page) -> Unit)
             snackbar.showSnackbar(if (usable) resources.getQuantityString(R.plurals.imported, added, added) else resources.getString(R.string.import_failed))
         }
     }
-    PageFrame(R.string.saved_places, { onPage(Page.MAP) }, snackbar) {
+    PageFrame(R.string.saved_places, onBack, snackbar) {
         Row(Modifier.padding(horizontal = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             FilledTonalButton({ export.launch("equusmap-places.json") }, enabled = data.visibleFavorites.isNotEmpty()) { Text(stringResource(R.string.export_places)) }
             FilledTonalButton({ import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) { Text(stringResource(R.string.import_places)) }

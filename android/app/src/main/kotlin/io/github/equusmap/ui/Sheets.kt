@@ -2,6 +2,7 @@ package io.github.equusmap.ui
 
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,16 +18,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -106,33 +107,34 @@ private fun SaveDialog(place: Place, saved: Favorite?, onClose: () -> Unit, onSa
     var kind by rememberSaveable { mutableStateOf(saved?.kind ?: FavoriteKind.OTHER) }
     var name by rememberSaveable { mutableStateOf(saved?.place?.name ?: place.name) }
     var category by rememberSaveable { mutableStateOf(saved?.category.orEmpty()) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.save_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    for ((k, label) in listOf(
-                        FavoriteKind.HOME to R.string.home, FavoriteKind.WORK to R.string.work,
-                        FavoriteKind.FRIEND to R.string.friend, FavoriteKind.OTHER to R.string.other,
-                    )) FilterChip(kind == k, { kind = k }, { Text(stringResource(label)) })
-                }
-                if (kind == FavoriteKind.FRIEND || kind == FavoriteKind.OTHER) {
-                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.save_name)) }, singleLine = true)
-                }
-                if (kind == FavoriteKind.OTHER) {
-                    OutlinedTextField(category, { category = it }, label = { Text(stringResource(R.string.save_category)) }, singleLine = true)
+    val named = kind == FavoriteKind.FRIEND || kind == FavoriteKind.OTHER
+    AppDialog(
+        kind.icon(), kind.tone, stringResource(R.string.save_title), onClose, confirm = stringResource(R.string.save), enabled = name.isNotBlank(),
+        onConfirm = {
+            val detail = if (saved != null || name == place.name) saved?.place?.detail ?: place.detail else listOf(place.name, place.detail).filter { it.isNotEmpty() }.joinToString(", ")
+            onSave(Favorite(saved?.id ?: UUID.randomUUID().toString(), kind, place.copy(name = name.trim(), detail = detail), category.trim()))
+        },
+    ) {
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            for ((k, label) in listOf(
+                FavoriteKind.HOME to R.string.home, FavoriteKind.WORK to R.string.work, FavoriteKind.FRIEND to R.string.friend, FavoriteKind.OTHER to R.string.other,
+            )) {
+                val on = kind == k
+                Surface(
+                    Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).selectable(on, role = Role.RadioButton) { kind = k }, shape = RoundedCornerShape(20.dp),
+                    color = if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, border = if (on) BorderStroke(2.dp, k.tone) else null,
+                ) {
+                    Column(Modifier.padding(vertical = Space.s, horizontal = Space.xs), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        Disc(k.icon(), k.tone, 40.dp); DiscLabel(stringResource(label))
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton({
-                val detail = if (saved != null || name == place.name) saved?.place?.detail ?: place.detail else listOf(place.name, place.detail).filter { it.isNotEmpty() }.joinToString(", ")
-                onSave(Favorite(saved?.id ?: UUID.randomUUID().toString(), kind, place.copy(name = name.trim(), detail = detail), category.trim()))
-            }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
-    )
+        }
+        if (named) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.save_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp))
+        if (kind == FavoriteKind.OTHER) {
+            OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.save_category)) }, singleLine = true, shape = RoundedCornerShape(16.dp))
+        }
+    }
 }
 
 /** Start and destination: takes the place of the search bar while a route is shown. */
