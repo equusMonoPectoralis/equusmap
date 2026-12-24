@@ -13,7 +13,6 @@ import uniffi.ferrostar.ParsingException
 import uniffi.ferrostar.Route
 import uniffi.ferrostar.createOsrmResponseParser
 
-data class Point(val lat: Double, val lon: Double)
 
 /** [points] are the start, the stops and the end. [heading] keeps a moving car from being sent back the way it came. */
 fun routeRequest(points: List<Point>, mode: TravelMode, language: String, alternatives: Int, heading: Double? = null): JsonObject = buildJsonObject {

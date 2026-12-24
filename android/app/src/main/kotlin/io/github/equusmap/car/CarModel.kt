@@ -10,7 +10,7 @@ import io.github.equusmap.map.PhoneLocation
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Region
 import io.github.equusmap.net.ServerException
-
+import io.github.equusmap.net.point
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -65,11 +65,11 @@ class CarModel(car: CarContext, private val scope: CoroutineScope) {
 
     fun follow(on: Boolean) = view.update { it.copy(following = on) }
 
-    fun here() = position.value?.let { Point(it.latitude, it.longitude) }
+    fun here() = position.value?.point
 
     suspend fun search(text: String) = backend.search(text.trim(), here(), language)
 
-    suspend fun routes(from: Point, to: Place) = backend.routes(listOf(from, Point(to.lat, to.lon)), TravelMode.CAR, language)
+    suspend fun routes(from: Point, to: Place) = backend.routes(listOf(from, to.point), TravelMode.CAR, language)
 
     fun start(route: Route, to: Place) {
         store.update { it.withRecent(to) }

@@ -35,6 +35,8 @@ import io.github.equusmap.map.MapContent
 import io.github.equusmap.map.MapEvents
 import io.github.equusmap.map.Tracking
 import io.github.equusmap.net.Point
+import io.github.equusmap.net.line
+import io.github.equusmap.net.point
 import io.github.equusmap.ui.Attribution
 import io.github.equusmap.ui.theme.AppTheme
 import kotlin.math.ln
@@ -95,12 +97,12 @@ class CarMap(private val car: CarContext, private val model: CarModel) : Surface
         val region by model.region.collectAsState()
         val offline by model.backend.offline.collectAsState()
         val data by model.store.data.collectAsState()
-        val here = (guidance?.location ?: position)?.let { Point(it.latitude, it.longitude) }
+        val here = (guidance?.location ?: position)?.point
         val area = if (offline) here?.let(model.backend.areas::covering) else null
         val mapVersion by model.backend.mapVersion.collectAsState()
         val style = remember(dark, offline, area, mapVersion) { model.backend.mapStyle(dark, offline, here) }
         val g = guidance
-        val lines = remember(g?.line, view.routes) { g?.let { listOf(it.line) } ?: view.routes.map { r -> r.geometry.map { Point(it.lat, it.lng) } } }
+        val lines = remember(g?.line, view.routes) { g?.let { listOf(it.line) } ?: view.routes.map { r -> r.line } }
         val pin = g?.destination ?: view.pin
         val room = free ?: Rect(0, 0, width, height)
         AppTheme(dark) {
@@ -108,18 +110,11 @@ class CarMap(private val car: CarContext, private val model: CarModel) : Surface
                 MapCanvas(
                     MapContent(
                         style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(true), marks = g?.marks.orEmpty(), region = region,
-                        pin = pin?.let { Point(it.lat, it.lon) }, routes = lines, selected = if (g == null) view.selected else 0, location = g?.location ?: position,
+                        pin = pin?.point, routes = lines, selected = if (g == null) view.selected else 0, location = g?.location ?: position,
                         tracking = when { !view.following || (g == null && pin != null) -> Tracking.NONE; g != null -> Tracking.DRIVING; else -> Tracking.NORTH },
                         top = room.top, bottom = height - room.bottom, start = room.left, end = width - room.right,
                     ),
-                    remember {
-                        object : MapEvents {
-                            override fun onLongPress(at: Point) = Unit
-                            override fun onRouteTap(index: Int) = Unit
-                            override fun onMoved(centre: Point, zoom: Double) = Unit
-                            override fun onTrackingLost() = Unit
-                        }
-                    },
+                    remember { object : MapEvents {} },
                     "", Modifier.fillMaxSize(), onMap = { window?.map = it },
                 )
                 Attribution(Modifier.align(Alignment.BottomStart).offset { IntOffset(room.left, room.bottom - height) })

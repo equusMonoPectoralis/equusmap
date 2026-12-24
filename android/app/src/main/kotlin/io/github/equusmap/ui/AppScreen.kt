@@ -83,6 +83,8 @@ import io.github.equusmap.map.STOP
 import io.github.equusmap.map.Tracking
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
+import io.github.equusmap.net.line
+import io.github.equusmap.net.point
 import io.github.equusmap.offline.Area
 import io.github.equusmap.ui.theme.Space
 import io.github.equusmap.ui.theme.goodColor
@@ -167,7 +169,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
     val routes = (directions?.routes as? Load.Ready)?.value.orEmpty()
     val journey = directions?.takeIf { it.mode == TravelMode.TRANSIT }?.let { d -> (d.journeys as? Load.Ready)?.value?.journeys?.getOrNull(d.selected) }
     val rides = remember(journey) { journey?.legs.orEmpty().map { MapLeg(it.points, it.paint, it.onFoot) }.filter { it.points.size > 1 } }
-    val lines = remember(routes) { routes.map { r -> r.geometry.map { Point(it.lat, it.lng) } } }
+    val lines = remember(routes) { routes.map { r -> r.line } }
     BackHandler(state.picking != null, model::cancelPicking)
     BackHandler(panel != Panel.None && state.picking == null) {
         if (directions?.along != null) { model.along(null); return@BackHandler }
@@ -179,7 +181,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
     val offline by model.offline.collectAsStateWithLifecycle()
     val areas by model.areas.collectAsStateWithLifecycle()
     var centre by remember { mutableStateOf(model.mapCentre) }
-    val look = guidance?.location?.let { Point(it.latitude, it.longitude) } ?: centre
+    val look = guidance?.location?.point ?: centre
     var area by remember { mutableStateOf<Area?>(null) }
     if (offline) look?.let { model.backend.areas.covering(it) }?.let { if (it != area) area = it }
     val mapVersion by model.backend.mapVersion.collectAsStateWithLifecycle()
@@ -194,15 +196,12 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             MapCanvas(
                 MapContent(
                     style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(g.mode == TravelMode.CAR), region = (state.region as? Load.Ready)?.value,
-                    pin = Point(g.destination.lat, g.destination.lon), marks = g.marks, routes = listOf(g.line), location = g.location ?: position,
+                    pin = g.destination.point, marks = g.marks, routes = listOf(g.line), location = g.location ?: position,
                     tracking = if (state.following) Tracking.DRIVING else Tracking.NONE, overview = overview,
                     top = WindowTop() + hidden.first, bottom = hidden.second, start = if (landscape) WindowSide(left = true) + with(density) { SidePanel.roundToPx() } else 0, end = WindowSide(left = false),
                 ),
                 remember(model) {
                     object : MapEvents {
-                        override fun onLongPress(at: Point) = Unit
-                        override fun onRouteTap(index: Int) = Unit
-                        override fun onMoved(centre: Point, zoom: Double) = Unit
                         override fun onTrackingLost() = model.follow(false)
                     }
                 },
@@ -220,10 +219,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                 MapContent(style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(false), region = (state.region as? Load.Ready)?.value, openAt = model.mapCentre, lookAt = picking.start, location = position, compassTop = WindowTop() + with(density) { 80.dp.roundToPx() }),
                 remember(model) {
                     object : MapEvents {
-                        override fun onLongPress(at: Point) = Unit
-                        override fun onRouteTap(index: Int) = Unit
                         override fun onMoved(centre: Point, zoom: Double) { model.mapCentre = centre; model.mapZoom = zoom; at = centre }
-                        override fun onTrackingLost() = Unit
                     }
                 },
                 stringResource(R.string.map_description), Modifier.fillMaxSize(),
@@ -234,8 +230,8 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
         if (panel == Panel.None) start = 0
         // The places found come first: their number is the one of the list.
         val marks = remember(directions?.along, directions?.stops) {
-            (directions?.along?.places as? Load.Ready)?.value.orEmpty().map { Mark(Point(it.place.lat, it.place.lon), directions?.along?.kind?.image ?: STOP) } +
-                directions?.stops.orEmpty().map { Mark(Point(it.lat, it.lon), STOP) }
+            (directions?.along?.places as? Load.Ready)?.value.orEmpty().map { Mark(it.place.point, directions?.along?.kind?.image ?: STOP) } +
+                directions?.stops.orEmpty().map { Mark(it.point, STOP) }
         }
         val pin = (panel as? Panel.Spot)?.place ?: directions?.to
         val reach = panel as? Panel.Reach
@@ -243,7 +239,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
         MapCanvas(
             MapContent(
                 style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(false), region = (state.region as? Load.Ready)?.value,
-                pin = pin?.let { Point(it.lat, it.lon) } ?: reach?.from, measure = (panel as? Panel.Measure)?.points.orEmpty(), reach = zone, marks = marks, routes = lines, selected = directions?.selected ?: 0, legs = rides,
+                pin = pin?.point ?: reach?.from, measure = (panel as? Panel.Measure)?.points.orEmpty(), reach = zone, marks = marks, routes = lines, selected = directions?.selected ?: 0, legs = rides,
                 location = position, tracking = if (state.following) Tracking.NORTH else Tracking.NONE,
                 top = header, compassTop = header + with(density) { 60.dp.roundToPx() }, bottom = bottom, start = start, end = WindowSide(left = false),
             ),

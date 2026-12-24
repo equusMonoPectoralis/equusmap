@@ -22,15 +22,15 @@ import io.github.equusmap.net.AlongPlace
 import io.github.equusmap.net.Health
 import io.github.equusmap.net.Journeys
 import io.github.equusmap.net.MapRegion
-import io.github.equusmap.net.PairLink
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
-import io.github.equusmap.net.Region
 import io.github.equusmap.net.ServerClient
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.net.Setup
 import io.github.equusmap.net.TravelTime
+import io.github.equusmap.net.line
 import io.github.equusmap.net.parsePairLink
+import io.github.equusmap.net.point
 import io.github.equusmap.offline.Area
 import java.util.Locale
 import java.util.UUID
@@ -52,76 +52,6 @@ import okhttp3.HttpUrl
 import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.offline.OfflineManager
 import uniffi.ferrostar.Route
-
-sealed interface Load<out T> {
-    data object Idle : Load<Nothing>
-    data object Loading : Load<Nothing>
-    data class Ready<T>(val value: T) : Load<T>
-    data class Failed(val problem: Problem) : Load<Nothing>
-}
-
-inline fun <T, R> Load<T>.map(change: (T) -> R): Load<R> = when (this) {
-    is Load.Ready -> Load.Ready(change(value))
-    is Load.Failed -> this
-    Load.Loading -> Load.Loading
-    Load.Idle -> Load.Idle
-}
-
-/** Which field a search result fills. */
-enum class SearchFor { EXPLORE, FROM, STOP, TO, HOME, WORK }
-
-/** A point being chosen on the map, near [start] if it is known. [name] is what the user typed. */
-data class Picking(val target: SearchFor, val start: Point?, val name: String?)
-
-/** Places of one kind looked for close to the route. */
-data class Along(val kind: PlaceKind, val places: Load<List<AlongPlace>>)
-
-sealed interface Panel {
-    data object None : Panel
-    data class Spot(val place: Place) : Panel
-
-    /** [from] is null for the current position. */
-    data class Directions(
-        val from: Place?,
-        val to: Place?,
-        val mode: TravelMode,
-        val byMode: Map<TravelMode, Load<List<Route>>> = emptyMap(),
-        val selected: Int = 0,
-        val journeys: Load<Journeys> = Load.Idle,
-        val time: TravelTime = TravelTime(),
-        /** Places to go through, in order. */
-        val stops: List<Place> = emptyList(),
-        val along: Along? = null,
-    ) : Panel {
-        val routes: Load<List<Route>> get() = byMode[mode] ?: Load.Idle
-    }
-
-    /** A distance in straight lines between points touched on the map. */
-    data class Measure(val points: List<Point> = emptyList()) : Panel {
-        val meters get() = points.zipWithNext { a, b -> metersBetween(a, b) }.sum()
-    }
-
-    /** What can be reached from a point; [area] is made of polygons with their holes. */
-    data class Reach(val from: Point, val mode: TravelMode, val minutes: Int, val area: Load<List<List<List<Point>>>> = Load.Idle) : Panel
-}
-
-data class UiState(
-    val connecting: Load<Unit> = Load.Idle,
-    val pairLink: PairLink? = null,
-    val region: Load<Region> = Load.Idle,
-    val search: SearchFor? = null,
-    val query: String = "",
-    val results: Load<List<Place>> = Load.Idle,
-    /** What kind of place the results are, and from where they are sorted. */
-    val kind: PlaceKind? = null,
-    val near: Point? = null,
-    val picking: Picking? = null,
-    val panel: Panel = Panel.None,
-    val following: Boolean = false,
-    val waitingForPosition: Boolean = false,
-    val sync: Load<Unit> = Load.Idle,
-    val erase: Load<Unit> = Load.Idle,
-)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = (app as EquusApp).store
@@ -162,7 +92,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** What is around the phone comes first, unless the map was moved to look at another town. */
     private fun near(): Point? {
         val me = here.value ?: phone.takeIf { it.allowed }?.last()
-        val phoneAt = me?.let { Point(it.latitude, it.longitude) } ?: return mapCentre
+        val phoneAt = me?.point ?: return mapCentre
         return mapCentre?.takeIf { mapZoom >= TOWN_ZOOM && metersBetween(it, phoneAt) > ELSEWHERE_METERS } ?: phoneAt
     }
 
@@ -381,7 +311,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchJob?.cancel()
         it.copy(
             search = null, following = false,
-            picking = Picking(it.search ?: SearchFor.EXPLORE, first?.let { p -> Point(p.lat, p.lon) }, typed.takeIf { t -> t.any(Char::isDigit) }),
+            picking = Picking(it.search ?: SearchFor.EXPLORE, first?.point, typed.takeIf { t -> t.any(Char::isDigit) }),
         )
     }
 
@@ -422,8 +352,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** From the place on the screen, the phone, or what the map shows. */
     fun openReach() {
-        val spot = (state.value.panel as? Panel.Spot)?.place?.let { Point(it.lat, it.lon) }
-        val from = spot ?: here.value?.let { Point(it.latitude, it.longitude) } ?: mapCentre ?: return
+        val spot = (state.value.panel as? Panel.Spot)?.place?.point
+        val from = spot ?: here.value?.point ?: mapCentre ?: return
         reach(Panel.Reach(from, data.value.travelMode.takeIf { it != TravelMode.TRANSIT } ?: TravelMode.WALK, 15))
     }
 
@@ -485,28 +415,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Puts the place where the route meets it, between the other stops. */
     fun addStop(place: Place) {
         val p = state.value.panel as? Panel.Directions ?: return
-        val line = (p.routes as? Load.Ready)?.value?.getOrNull(p.selected)?.geometry?.map { Point(it.lat, it.lng) }
+        val line = p.route()?.line
         val all = p.stops.filterNot { it.isSameSpot(place) } + place
-        setStops(if (line == null) all else all.sortedBy { metersAlong(Point(it.lat, it.lon), line) })
+        setStops(if (line == null) all else all.sortedBy { metersAlong(it.point, line) })
     }
 
     fun removeStop(place: Place) = (state.value.panel as? Panel.Directions)?.let { p -> setStops(p.stops - place) }
 
     private fun setStops(stops: List<Place>) {
         // Public transport has its own stops.
-        ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(stops = stops, along = null, mode = if (it.mode == TravelMode.TRANSIT && stops.isNotEmpty()) TravelMode.CAR else it.mode)) } ?: s }
+        changeDirections { copy(stops = stops, along = null, mode = if (mode == TravelMode.TRANSIT && stops.isNotEmpty()) TravelMode.CAR else mode) }
         computeRoute()
     }
 
     /** Looks for places close to the chosen route; null puts the route back. */
     fun along(kind: PlaceKind?) {
         alongJob?.cancel()
-        fun put(along: Along?) = ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(along = along)) } ?: s }
+        fun put(along: Along?) = changeDirections { copy(along = along) }
         val p = state.value.panel as? Panel.Directions ?: return
-        val line = (p.routes as? Load.Ready)?.value?.getOrNull(p.selected)?.geometry?.map { Point(it.lat, it.lng) }
+        val line = p.route()?.line
         if (kind == null || line == null) { put(null); return }
         alongJob = run<List<AlongPlace>>({ put(Along(kind, it)) }) { backend.along(kind, line, p.mode, language) }
     }
+
+    /** Nothing happens when the route is no longer on the screen. */
+    private fun changeDirections(change: Panel.Directions.() -> Panel.Directions) =
+        ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.change()) } ?: s }
+
+    private fun Panel.Directions.route() = (routes as? Load.Ready)?.value?.getOrNull(selected)
 
     fun travel(mode: TravelMode) {
         store.update { it.copy(travelMode = mode) }
@@ -514,19 +450,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun showMode(mode: TravelMode) =
-        ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(mode = mode, selected = 0, along = null)) } ?: s }
+        changeDirections { copy(mode = mode, selected = 0, along = null) }
 
     fun travelAt(time: TravelTime) {
-        ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(time = time)) } ?: s }
+        changeDirections { copy(time = time) }
         computeRoute()
     }
 
-    fun select(index: Int) = ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(selected = index, along = null)) } ?: s }
+    fun select(index: Int) = changeDirections { copy(selected = index, along = null) }
 
     fun computeRoute() {
         val p = state.value.panel as? Panel.Directions ?: return
         val to = p.to ?: return
-        val from = p.from?.let { Point(it.lat, it.lon) } ?: here.value?.let { Point(it.latitude, it.longitude) }
+        val from = p.from?.point ?: here.value?.point
         routeJobs.forEach { it.cancel() }
         along(null)
         ui.update { it.copy(waitingForPosition = from == null) }
@@ -534,12 +470,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // All at once, the chosen one first: the times can be compared and changing is immediate.
         routeJobs = TravelMode.entries.filter { it != TravelMode.TRANSIT }.sortedByDescending { it == p.mode }.map { mode ->
             run<List<Route>>({ load ->
-                ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(byMode = it.byMode + (mode to load), selected = 0)) } ?: s }
-            }) { backend.routes(listOf(from) + (p.stops + to).map { Point(it.lat, it.lon) }, mode, language) }
+                changeDirections { copy(byMode = byMode + (mode to load), selected = 0) }
+            }) { backend.routes(listOf(from) + (p.stops + to).map { it.point }, mode, language) }
         } + listOfNotNull(
             if (!transit.value || p.stops.isNotEmpty()) null else run<Journeys>({ load ->
-                ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(journeys = load, selected = 0)) } ?: s }
-            }) { backend.journeys(from, Point(to.lat, to.lon), p.time, language) },
+                changeDirections { copy(journeys = load, selected = 0) }
+            }) { backend.journeys(from, to.point, p.time, language) },
         )
     }
 
@@ -551,7 +487,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun navigate() {
         val p = state.value.panel as? Panel.Directions ?: return
-        val route = (p.routes as? Load.Ready)?.value?.getOrNull(p.selected) ?: return
+        val route = p.route() ?: return
         navigator.start(route, p.to ?: return, p.mode, p.stops)
         show(Panel.None)
         follow(true)

@@ -39,6 +39,7 @@ import io.github.equusmap.navigation.Guidance
 import io.github.equusmap.navigation.RouteStatus
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.net.durationSeconds
+import io.github.equusmap.net.point
 import io.github.equusmap.ui.icon
 import io.github.equusmap.ui.plainDistance
 import io.github.equusmap.ui.plainDuration
@@ -182,7 +183,7 @@ class RouteScreen(car: CarContext, private val model: CarModel, private val to: 
         routes = Load.Loading
         invalidate()
         val here = model.position.filterNotNull().first()
-        routes = try { Load.Ready(model.routes(io.github.equusmap.net.Point(here.latitude, here.longitude), to)) } catch (e: ServerException) { Load.Failed(e.problem) }
+        routes = try { Load.Ready(model.routes(here.point, to)) } catch (e: ServerException) { Load.Failed(e.problem) }
         (routes as? Load.Ready)?.value?.let { found -> model.view.update { it.copy(routes = found) } }
         invalidate()
     }

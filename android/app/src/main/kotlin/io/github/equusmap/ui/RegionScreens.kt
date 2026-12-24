@@ -69,6 +69,7 @@ import io.github.equusmap.net.Point
 import io.github.equusmap.net.Region
 import io.github.equusmap.net.Setup
 import io.github.equusmap.net.around
+import io.github.equusmap.net.point
 import io.github.equusmap.offline.plain
 import io.github.equusmap.ui.theme.Space
 import java.util.Locale
@@ -108,7 +109,7 @@ fun RegionScreen(model: MainViewModel, setup: Setup, dark: Boolean, onBack: (() 
     var byHand by rememberSaveable { mutableStateOf(setup.region.isNotEmpty()) }
     var confirm by rememberSaveable { mutableStateOf(false) }
     val list = (regions as? Load.Ready)?.value.orEmpty()
-    val at = position?.let { Point(it.latitude, it.longitude) }
+    val at = position?.point
     val near = remember(list, at?.lat?.toInt(), at?.lon?.toInt()) { at?.let(list::around).orEmpty() }
     LaunchedEffect(Unit) { model.loadRegions(); model.startLocation() }
     // The first position known by the phone may be an old one: follow it until something is touched.
@@ -236,9 +237,6 @@ private fun World(region: MapRegion?, position: android.location.Location?, dark
                 object : MapEvents {
                     override fun onLongPress(at: Point) = tap.value(at)
                     override fun onTap(at: Point) = tap.value(at)
-                    override fun onRouteTap(index: Int) = Unit
-                    override fun onMoved(centre: Point, zoom: Double) = Unit
-                    override fun onTrackingLost() = Unit
                 }
             },
             stringResource(R.string.world_description), Modifier.fillMaxSize(),

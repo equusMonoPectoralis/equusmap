@@ -26,6 +26,8 @@ import io.github.equusmap.map.STOP
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.net.durationSeconds
+import io.github.equusmap.net.line
+import io.github.equusmap.net.point
 import io.github.equusmap.offline.Backend
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -72,7 +74,7 @@ data class Guidance(
     /** Rest areas along the way, for the map. */
     val rests: List<Place> = emptyList(),
 ) {
-    val marks get() = rests.map { Mark(Point(it.lat, it.lon), PlaceKind.REST.image) } + stops.map { Mark(Point(it.lat, it.lon), STOP) }
+    val marks get() = rests.map { Mark(it.point, PlaceKind.REST.image) } + stops.map { Mark(it.point, STOP) }
 }
 
 /**
@@ -115,7 +117,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         backend.use(this, true)
         startedAt = System.currentTimeMillis() / 1000
         meters = 0.0
-        guidance.value = Guidance(destination, mode, route.line(), metersLeft = route.distance, secondsLeft = route.durationSeconds, stops = stops)
+        guidance.value = Guidance(destination, mode, route.line, metersLeft = route.distance, secondsLeft = route.durationSeconds, stops = stops)
         engine.startNavigation(route, config(mode))
         // Refused when the phone sleeps and only the car is on; the car then keeps the app alive.
         try { context.startForegroundService(Intent(context, NavigationService::class.java)) } catch (_: IllegalStateException) { }
@@ -189,21 +191,21 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         val current = guidance.value ?: return
         if (current.arrived) return
         val accuracy = trip.userLocation.horizontalAccuracy
-        val at = trip.userLocation.coordinates.let { Point(it.lat, it.lng) }
+        val at = trip.userLocation.coordinates.point
         if (hasArrived(distanceToLine(at, current.line.takeLast(1)), trip.progress.distanceRemaining, accuracy, current.mode.turnMeters().toDouble())) {
             guidance.update { it?.copy(arrived = true, status = RouteStatus.ON_ROUTE, metersLeft = 0.0, secondsLeft = 0.0) }
             return
         }
         passStops(at, trip.progress.distanceRemaining)
         checkRoute(engine, trip)
-        val steps = trip.remainingSteps.map { step -> step.geometry.map { Point(it.lat, it.lng) } }
+        val steps = trip.remainingSteps.map { step -> step.geometry.map { it.point } }
         repeat(catcher.onPosition(at, accuracy, trip.progress.distanceToNextManeuver, steps)) { engine.advanceToNextStep() }
     }
 
     /** A stop is done once the phone was there or went past it: a new route must not go back. */
     private fun passStops(at: Point, metersLeft: Double) {
         val g = guidance.value ?: return
-        val next = g.stops.firstOrNull()?.let { Point(it.lat, it.lon) } ?: return
+        val next = g.stops.firstOrNull()?.point ?: return
         val total = metersAlong(g.line.last(), g.line)
         if (metersBetween(at, next) < STOP_METERS || total - metersLeft > metersAlong(next, g.line) + STOP_METERS) guidance.update { it?.copy(stops = it.stops.drop(1)) }
     }
@@ -211,7 +213,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private fun checkRoute(engine: FerrostarCore, trip: TripState.Navigating) {
         val current = guidance.value ?: return
         val raw = trip.userLocation
-        val at = Point(raw.coordinates.lat, raw.coordinates.lng)
+        val at = raw.coordinates.point
         val decision = monitor.onPosition(distanceToLine(at, current.line), raw.horizontalAccuracy, SystemClock.elapsedRealtime(), online() || backend.areas.covering(at, *current.ahead()) != null)
         // Away from the route, the map must show where the phone really is.
         val shown = if (decision.status == RouteStatus.ON_ROUTE) trip.snappedUserLocation else raw
@@ -229,7 +231,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
                 monitor.onRouteReplaced()
                 catcher.reset()
                 lastAttemptFailed = false
-                guidance.update { it?.copy(line = route.line(), status = RouteStatus.ON_ROUTE, computing = false) }
+                guidance.update { it?.copy(line = route.line, status = RouteStatus.ON_ROUTE, computing = false) }
                 findRests()
             } catch (_: ServerException) {
                 monitor.onRerouteFailed()
@@ -257,9 +259,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         TravelMode.WALK, TravelMode.TRANSIT -> 12u
     }
 
-    private fun Guidance.ahead() = (stops + destination).map { Point(it.lat, it.lon) }.toTypedArray()
-
-    private fun Route.line() = geometry.map { Point(it.lat, it.lng) }
+    private fun Guidance.ahead() = (stops + destination).map { it.point }.toTypedArray()
 
     private companion object { const val MIN_TRIP_METERS = 100.0; const val STOP_METERS = 35.0; const val MOST_RESTS = 30; const val REST_DETOUR_SECONDS = 300 }
 }

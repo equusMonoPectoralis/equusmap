@@ -3,6 +3,7 @@ package io.github.equusmap.offline
 import android.database.sqlite.SQLiteDatabase
 import io.github.equusmap.data.Place
 import io.github.equusmap.net.Point
+import io.github.equusmap.net.point
 import java.io.BufferedReader
 import java.io.Closeable
 import java.io.File
@@ -121,7 +122,7 @@ class PlaceIndex(file: File) : Closeable {
         val lon = (at.lon * PlaceLine.SCALE).toInt()
         return read("SELECT * FROM places WHERE lat BETWEEN ${lat - NEARBY} AND ${lat + NEARBY} AND lon BETWEEN ${lon - NEARBY * 2} AND ${lon + NEARBY * 2} AND kind = 's'")
             .flatMap { street -> street.houses().map { (n, p) -> street.house(n, p) }.toList() + street.place() }
-            .map { it to kilometers(at, Point(it.lat, it.lon)) * 1000 }
+            .map { it to kilometers(at, it.point) * 1000 }
             .filter { it.second <= MAX_METERS }.minByOrNull { it.second }?.first
     }
 

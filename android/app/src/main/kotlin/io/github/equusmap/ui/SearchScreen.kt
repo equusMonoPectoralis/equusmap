@@ -45,7 +45,7 @@ import io.github.equusmap.data.Favorite
 import io.github.equusmap.data.FavoriteKind
 import io.github.equusmap.data.PlaceKind
 import io.github.equusmap.navigation.metersBetween
-import io.github.equusmap.net.Point
+import io.github.equusmap.net.point
 import io.github.equusmap.ui.theme.Space
 
 @Composable
@@ -100,7 +100,7 @@ fun SearchScreen(model: MainViewModel, state: UiState, data: AppData, hasPositio
                     else LazyColumn {
                         val kind = state.kind
                         items(results.value) { p ->
-                            val away = state.near?.let { distanceText(metersBetween(it, Point(p.lat, p.lon))) }
+                            val away = state.near?.let { distanceText(metersBetween(it, p.point)) }
                             Entry(kind?.icon ?: R.drawable.ic_place, p.name, listOfNotNull(away, p.detail.ifEmpty { null }).joinToString(" · "), kind?.tone ?: Tones.red) { model.pick(p) }
                         }
                         item { Entry(R.drawable.ic_world, stringResource(R.string.pick_on_map), stringResource(R.string.pick_on_map_text), Tones.teal, onClick = model::pickOnMap) }
