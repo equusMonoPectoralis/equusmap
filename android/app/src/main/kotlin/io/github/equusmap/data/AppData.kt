@@ -31,6 +31,9 @@ data class Trip(val id: String, val startedAt: Long, val endedAt: Long, val dest
 @Serializable
 data class MapOptions(val places: Boolean = true, val buildings3d: Boolean = false)
 
+/** [costing] is the name the routing engine gives to it. */
+enum class TravelMode(val costing: String) { CAR("auto"), BIKE("bicycle"), WALK("pedestrian") }
+
 enum class ThemeChoice { SYSTEM, LIGHT, DARK }
 
 /** Everything the app remembers. Private choices are off until the user turns them on. */
@@ -41,6 +44,8 @@ data class AppData(
     val sealedToken: String? = null,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val mapOptions: MapOptions = MapOptions(),
+    /** Last way of travelling chosen. */
+    val travelMode: TravelMode = TravelMode.CAR,
     val keepRecents: Boolean = true,
     val recents: List<Place> = emptyList(),
     val favorites: List<Favorite> = emptyList(),

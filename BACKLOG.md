@@ -39,11 +39,21 @@ Still open for A9: voice, QR camera, battery and a real drive on real phones; Ta
 
 Not verified: a real phone away from home, a country the size of France, memory use on a small phone.
 
+## 0.3
+
+| ID | Feature | Tasks | Acceptance criteria | Branch | Status |
+|---|---|---|---|---|---|
+| T1 | Settings | Groups, icons, state of the server as an icon | Light, dark, large font, server stopped | feature/travel-modes | done |
+| T2 | Walking and cycling | Choice with times, routes, guidance, rerouting | Simulated walk with a detour and no server | feature/travel-modes | done |
+| T3 | Stops on the way | | | | to do |
+| T4 | French | | | | to do |
+
+Not verified: a real walk or ride. The simulated ride stopped before its end.
+
 ## Later
 
 | Version | Content |
 |---|---|
-| 0.3 | Walking, cycling, intermediate stops, French |
 | 0.4 | Search along the route: restaurants, fuel, charging, hotels |
 | 0.5 | Public transport (GTFS, for example with MOTIS) |
 | Later | F-Droid, Google Play, iOS, Android Auto, traffic, satellite, street view (Panoramax) |

@@ -9,7 +9,7 @@ Type the address and port of your server, then the pairing code, or scan the QR 
 ## Use
 
 - **Search** at the top. Long press the map for any other point.
-- **Directions** shows the fastest route and its alternatives. Tap one on the map or in the list.
+- **Directions** shows the fastest route and its alternatives. Tap one on the map or in the list. Car, bicycle and on foot are compared, each with its time; the app remembers your last choice.
 - **Start** guides you, also with the screen off. The voice is the one installed on the phone; if there is no offline voice, the app says so and guides on screen.
 - **Links** `geo:` from other apps open here.
 
@@ -38,4 +38,4 @@ Settings can erase the phone's data or the server's. Android backups do not incl
 
 ## Limits
 
-Car only, English only, no traffic, no speed limits.
+No public transport yet, English only, no traffic, no speed limits.

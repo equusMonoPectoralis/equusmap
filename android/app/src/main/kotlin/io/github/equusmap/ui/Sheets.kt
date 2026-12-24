@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -59,6 +61,7 @@ import io.github.equusmap.data.AppData
 import io.github.equusmap.data.Favorite
 import io.github.equusmap.data.FavoriteKind
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.TravelMode
 import io.github.equusmap.net.durationSeconds
 import io.github.equusmap.ui.theme.Space
 import java.util.UUID
@@ -145,6 +148,7 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
         Message(R.drawable.ic_locate, stringResource(R.string.waiting_position), action = stringResource(R.string.locate), onAction = onLocate)
         return
     }
+    ModeBar(panel, model::travel)
     when (val routes = panel.routes) {
         Load.Idle -> Unit
         Load.Loading -> Row(Modifier.padding(Space.xl), verticalAlignment = Alignment.CenterVertically) {
@@ -173,6 +177,37 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
         }
     }
 }
+
+/** Ways of travelling, each with its time. */
+@Composable
+private fun ModeBar(panel: Panel.Directions, onMode: (TravelMode) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.padding(horizontal = Space.l).fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        for ((mode, icon, label) in MODES) {
+            val on = mode == panel.mode
+            Surface(
+                selected = on, onClick = { onMode(mode) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton }, shape = CircleShape,
+                color = if (on) colors.primary else colors.surfaceContainerHigh, contentColor = if (on) colors.onPrimary else colors.onSurface,
+            ) {
+                Row(Modifier.padding(horizontal = Space.s, vertical = Space.s), Arrangement.Center, Alignment.CenterVertically) {
+                    AppIcon(icon, Modifier.size(22.dp), stringResource(label))
+                    val time = when (val r = panel.byMode[mode]) {
+                        is Load.Ready -> durationText(r.value.first().durationSeconds)
+                        is Load.Failed -> "–"
+                        else -> "…"
+                    }
+                    Text(time, Modifier.padding(start = Space.s), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+private val MODES = listOf(
+    Triple(TravelMode.CAR, R.drawable.ic_car, R.string.mode_car),
+    Triple(TravelMode.BIKE, R.drawable.ic_bike, R.string.mode_bike),
+    Triple(TravelMode.WALK, R.drawable.ic_walk, R.string.mode_walk),
+)
 
 @Composable
 private fun RouteCard(route: Route, index: Int, selected: Boolean, onClick: () -> Unit) {

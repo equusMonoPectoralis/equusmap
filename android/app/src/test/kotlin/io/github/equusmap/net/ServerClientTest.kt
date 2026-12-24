@@ -129,4 +129,12 @@ class ServerClientTest {
         assertThrows(ServerException::class.java) { runBlocking { c.region() } }
         assertEquals(1, failures)
     }
+
+    @Test fun `the engine is asked for the chosen way of travelling`() {
+        val asked = io.github.equusmap.data.TravelMode.entries.map { routeRequest(Point(1.0, 2.0), Point(3.0, 4.0), it, "en", 0)["costing"].toString() }
+        assertEquals(listOf("\"auto\"", "\"bicycle\"", "\"pedestrian\""), asked)
+    }
+
+    @Test fun `a way too long is not a server error`() =
+        assertEquals(Problem.TOO_FAR, problem(400, """{"code":"DistanceExceeded","message":"Path distance exceeds the max distance limit"}""") { route(routeRequest(Point(1.0, 2.0), Point(3.0, 4.0), io.github.equusmap.data.TravelMode.WALK, "en", 0)) })
 }

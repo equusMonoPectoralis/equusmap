@@ -1,5 +1,6 @@
 package io.github.equusmap.net
 
+import io.github.equusmap.data.TravelMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -15,7 +16,7 @@ import uniffi.ferrostar.createOsrmResponseParser
 data class Point(val lat: Double, val lon: Double)
 
 /** [heading] keeps a moving car from being sent back the way it came. */
-fun routeRequest(from: Point, to: Point, language: String, alternatives: Int, heading: Double? = null): JsonObject = buildJsonObject {
+fun routeRequest(from: Point, to: Point, mode: TravelMode, language: String, alternatives: Int, heading: Double? = null): JsonObject = buildJsonObject {
     putJsonArray("locations") {
         addJsonObject {
             put("lat", from.lat); put("lon", from.lon)
@@ -23,7 +24,7 @@ fun routeRequest(from: Point, to: Point, language: String, alternatives: Int, he
         }
         addJsonObject { put("lat", to.lat); put("lon", to.lon) }
     }
-    put("costing", "auto")
+    put("costing", mode.costing)
     put("format", "osrm")
     put("alternates", alternatives)
     put("banner_instructions", true)
@@ -38,8 +39,8 @@ fun routeRequest(from: Point, to: Point, language: String, alternatives: Int, he
     }
 }
 
-suspend fun ServerClient.routes(from: Point, to: Point, language: String, alternatives: Int = 2, heading: Double? = null): List<Route> {
-    val answer = route(routeRequest(from, to, language, alternatives, heading))
+suspend fun ServerClient.routes(from: Point, to: Point, mode: TravelMode, language: String, alternatives: Int = 2, heading: Double? = null): List<Route> {
+    val answer = route(routeRequest(from, to, mode, language, alternatives, heading))
     return withContext(Dispatchers.Default) { parseRoutes(answer) }
 }
 

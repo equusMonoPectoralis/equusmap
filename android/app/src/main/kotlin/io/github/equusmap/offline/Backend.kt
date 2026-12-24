@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.TravelMode
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
 import io.github.equusmap.net.Region
@@ -105,9 +106,9 @@ class Backend(context: Context, val areas: Areas) {
     suspend fun reverse(at: Point, language: String): Place? =
         answer(areas.covering(at)?.let { { areas.places(it).nearest(at) } }) { it.reverse(at.lat, at.lon, language) }
 
-    suspend fun routes(from: Point, to: Point, language: String, alternatives: Int = 2, heading: Double? = null): List<Route> =
-        answer(areas.covering(from, to)?.let { { parseRoutes(areas.router(it).route(routeRequest(from, to, language, alternatives, heading))) } }) {
-            it.routes(from, to, language, alternatives, heading)
+    suspend fun routes(from: Point, to: Point, mode: TravelMode, language: String, alternatives: Int = 2, heading: Double? = null): List<Route> =
+        answer(areas.covering(from, to)?.let { { parseRoutes(areas.router(it).route(routeRequest(from, to, mode, language, alternatives, heading))) } }) {
+            it.routes(from, to, mode, language, alternatives, heading)
         }
 
     /** The map to draw: an address on the server, or the text of a style that only uses local files. */

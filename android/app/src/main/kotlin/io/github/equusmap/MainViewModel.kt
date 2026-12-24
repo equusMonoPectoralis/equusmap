@@ -9,17 +9,18 @@ import androidx.lifecycle.viewModelScope
 import io.github.equusmap.data.AppData
 import io.github.equusmap.data.Favorite
 import io.github.equusmap.data.FavoriteKind
-import io.github.equusmap.data.Sync
-import io.github.equusmap.data.forNewServer
 import io.github.equusmap.data.Place
 import io.github.equusmap.data.SecretBox
+import io.github.equusmap.data.Sync
+import io.github.equusmap.data.TravelMode
+import io.github.equusmap.data.forNewServer
 import io.github.equusmap.map.PhoneLocation
+import io.github.equusmap.net.PairLink
 import io.github.equusmap.net.Point
 import io.github.equusmap.net.Problem
 import io.github.equusmap.net.Region
 import io.github.equusmap.net.ServerClient
 import io.github.equusmap.net.ServerException
-import io.github.equusmap.net.PairLink
 import io.github.equusmap.net.parsePairLink
 import io.github.equusmap.offline.Area
 import java.util.Locale
@@ -56,7 +57,15 @@ sealed interface Panel {
     data class Spot(val place: Place) : Panel
 
     /** [from] is null for the current position. */
-    data class Directions(val from: Place?, val to: Place?, val routes: Load<List<Route>> = Load.Idle, val selected: Int = 0) : Panel
+    data class Directions(
+        val from: Place?,
+        val to: Place?,
+        val mode: TravelMode,
+        val byMode: Map<TravelMode, Load<List<Route>>> = emptyMap(),
+        val selected: Int = 0,
+    ) : Panel {
+        val routes: Load<List<Route>> get() = byMode[mode] ?: Load.Idle
+    }
 }
 
 data class UiState(
@@ -90,7 +99,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val offline: StateFlow<Boolean> = backend.offline
     val areas: StateFlow<List<Area>> = backend.areas.list
     private var searchJob: Job? = null
-    private var routeJob: Job? = null
+    private var routeJobs: List<Job> = emptyList()
     private var locationJob: Job? = null
     private val sync = Sync(store)
     private val language get() = Locale.getDefault().language.takeIf { it.length == 2 } ?: "en"
@@ -281,7 +290,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun show(panel: Panel) {
-        routeJob?.cancel()
+        routeJobs.forEach { it.cancel() }
         ui.update { it.copy(panel = panel, waitingForPosition = false) }
     }
 
@@ -311,7 +320,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Routes
 
     fun directions(from: Place?, to: Place?) {
-        show(Panel.Directions(from, to))
+        show(Panel.Directions(from, to, data.value.travelMode))
         if (to == null) openSearch(SearchFor.TO) else computeRoute()
     }
 
@@ -323,24 +332,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         directions(p.to, start)
     }
 
+    fun travel(mode: TravelMode) {
+        store.update { it.copy(travelMode = mode) }
+        ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(mode = mode, selected = 0)) } ?: s }
+    }
+
     fun select(index: Int) = ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(selected = index)) } ?: s }
 
     fun computeRoute() {
         val p = state.value.panel as? Panel.Directions ?: return
         val to = p.to ?: return
         val from = p.from?.let { Point(it.lat, it.lon) } ?: here.value?.let { Point(it.latitude, it.longitude) }
-        routeJob?.cancel()
+        routeJobs.forEach { it.cancel() }
         ui.update { it.copy(waitingForPosition = from == null) }
         if (from == null) return
-        routeJob = run<List<Route>>({ load ->
-            ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(routes = load, selected = 0)) } ?: s }
-        }) { backend.routes(from, Point(to.lat, to.lon), language) }
+        // All at once, the chosen one first: the times can be compared and changing is immediate.
+        routeJobs = TravelMode.entries.sortedByDescending { it == p.mode }.map { mode ->
+            run<List<Route>>({ load ->
+                ui.update { s -> (s.panel as? Panel.Directions)?.let { s.copy(panel = it.copy(byMode = it.byMode + (mode to load), selected = 0)) } ?: s }
+            }) { backend.routes(from, Point(to.lat, to.lon), mode, language) }
+        }
     }
 
     fun navigate() {
         val p = state.value.panel as? Panel.Directions ?: return
         val route = (p.routes as? Load.Ready)?.value?.getOrNull(p.selected) ?: return
-        navigator.start(route, p.to ?: return)
+        navigator.start(route, p.to ?: return, p.mode)
         show(Panel.None)
         follow(true)
     }

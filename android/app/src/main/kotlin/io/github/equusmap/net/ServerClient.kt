@@ -40,7 +40,7 @@ import okhttp3.Response
 
 /** What went wrong, in terms the user can act on. */
 enum class Problem {
-    UNREACHABLE, CERTIFICATE, NOT_EQUUSMAP, TOO_OLD, WRONG_CODE, TOO_MANY_ATTEMPTS, SIGNED_OUT, PREPARING, NO_ROUTE, HISTORY_OFF, SERVER,
+    UNREACHABLE, CERTIFICATE, NOT_EQUUSMAP, TOO_OLD, WRONG_CODE, TOO_MANY_ATTEMPTS, SIGNED_OUT, PREPARING, NO_ROUTE, TOO_FAR, HISTORY_OFF, SERVER,
     EMPTY_AREA, AREA_GONE, NO_SPACE, INTERRUPTED,
 }
 
@@ -315,6 +315,7 @@ class ServerClient(val base: HttpUrl, private val token: String?, seconds: Long 
         status == 403 && "history_disabled" in body -> Problem.HISTORY_OFF
         status == 429 -> Problem.TOO_MANY_ATTEMPTS
         status == 503 -> Problem.PREPARING
+        status == 400 && ("DistanceExceeded" in body || "max distance" in body) -> Problem.TOO_FAR
         status == 400 && ("NoRoute" in body || "NoSegment" in body) -> Problem.NO_ROUTE
         else -> Problem.SERVER
     }

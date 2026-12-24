@@ -22,13 +22,16 @@ class PhoneRouter(folder: File) : Closeable {
         engine = Valhalla(config.path)
     }
 
+    /** One route at a time: the engine is not made for several threads. */
+    @Synchronized
     fun route(request: JsonObject): String = try {
         engine.routeRaw(request.toString())
     } catch (e: ValhallaException) {
-        // The roads are local: what remains is a point too far from a road, or no way between them.
-        throw ServerException(Problem.NO_ROUTE, e)
+        // The roads are local: what remains is a point too far from a road, no way between them, or too long a way.
+        throw ServerException(if ("max distance" in e.message.orEmpty()) Problem.TOO_FAR else Problem.NO_ROUTE, e)
     }
 
+    @Synchronized
     override fun close() = engine.close()
 }
 

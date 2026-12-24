@@ -49,6 +49,7 @@ fun Problem.text(): Int = when (this) {
     Problem.SIGNED_OUT -> R.string.problem_signed_out
     Problem.PREPARING -> R.string.problem_preparing
     Problem.NO_ROUTE -> R.string.problem_no_route
+    Problem.TOO_FAR -> R.string.problem_too_far
     Problem.HISTORY_OFF -> R.string.problem_history_off
     Problem.EMPTY_AREA -> R.string.problem_empty_area
     Problem.AREA_GONE, Problem.INTERRUPTED -> R.string.problem_interrupted

@@ -16,12 +16,13 @@ import com.stadiamaps.ferrostar.core.location.toAndroidLocation
 import io.github.equusmap.R
 import io.github.equusmap.data.AppStore
 import io.github.equusmap.data.Place
+import io.github.equusmap.data.TravelMode
 import io.github.equusmap.data.Trip
 import io.github.equusmap.map.PhoneLocation
 import io.github.equusmap.net.Point
-import io.github.equusmap.offline.Backend
 import io.github.equusmap.net.ServerException
 import io.github.equusmap.net.durationSeconds
+import io.github.equusmap.offline.Backend
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ import uniffi.ferrostar.stepAdvanceDistanceToEndOfStep
 
 data class Guidance(
     val destination: Place,
+    val mode: TravelMode,
     val line: List<Point>,
     val status: RouteStatus = RouteStatus.ON_ROUTE,
     val computing: Boolean = false,
@@ -71,21 +73,23 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         private set
     private var core: FerrostarCore? = null
     private var monitor = RerouteMonitor(rerouting)
+    private val catcher = StepCatcher()
     private var lastFix: Any? = null
     private var lastAttemptFailed = false
     private var startedAt = 0L
     private var meters = 0.0
 
-    fun start(route: Route, destination: Place) {
+    fun start(route: Route, destination: Place, mode: TravelMode) {
         stop()
         val guide = VoiceGuide(context, language, store.data.value.muted).also { it.start(); voice = it }
         monitor = RerouteMonitor(rerouting)
+        catcher.reset()
         val engine = FerrostarCore(
             // The engine opens no connection: rerouting is decided by RerouteMonitor; the engine never asks for a route.
             CustomRouteProvider { _, _ -> throw UnsupportedOperationException() },
             OkHttpClientProvider(OkHttpClient()),
             GpsProvider(phone),
-            config(),
+            config(mode),
             null,
         )
         engine.deviationHandler = RouteDeviationHandler { _, _, _ -> CorrectiveAction.DoNothing }
@@ -94,8 +98,8 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         backend.use(this, true)
         startedAt = System.currentTimeMillis() / 1000
         meters = 0.0
-        guidance.value = Guidance(destination, route.line(), metersLeft = route.distance, secondsLeft = route.durationSeconds)
-        engine.startNavigation(route, config())
+        guidance.value = Guidance(destination, mode, route.line(), metersLeft = route.distance, secondsLeft = route.durationSeconds)
+        engine.startNavigation(route, config(mode))
         context.startForegroundService(Intent(context, NavigationService::class.java))
         scope.launch { engine.state.collect { onState(engine, it) } }
     }
@@ -131,7 +135,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         when (val trip = state.tripState) {
             is TripState.Navigating -> {
                 meters = maxOf(meters, trip.summary.snappedDistanceTraveled)
-                guidance.update {
+                if (guidance.value?.arrived != true) guidance.update {
                     it?.copy(
                         instruction = trip.visualInstruction ?: it.instruction,
                         metersToManeuver = trip.progress.distanceToNextManeuver,
@@ -141,12 +145,26 @@ class Navigator(private val context: Context, private val store: AppStore, priva
                 }
                 if (trip.userLocation.timestamp != lastFix) {
                     lastFix = trip.userLocation.timestamp
-                    checkRoute(engine, trip)
+                    onPosition(engine, trip)
                 }
             }
             is TripState.Complete -> guidance.update { it?.copy(arrived = true, metersLeft = 0.0, secondsLeft = 0.0) }
             is TripState.Idle -> Unit
         }
+    }
+
+    private fun onPosition(engine: FerrostarCore, trip: TripState.Navigating) {
+        val current = guidance.value ?: return
+        if (current.arrived) return
+        val accuracy = trip.userLocation.horizontalAccuracy
+        val at = trip.userLocation.coordinates.let { Point(it.lat, it.lng) }
+        if (hasArrived(distanceToLine(at, current.line.takeLast(1)), trip.progress.distanceRemaining, accuracy, current.mode.turnMeters().toDouble())) {
+            guidance.update { it?.copy(arrived = true, status = RouteStatus.ON_ROUTE, metersLeft = 0.0, secondsLeft = 0.0) }
+            return
+        }
+        checkRoute(engine, trip)
+        val steps = trip.remainingSteps.map { step -> step.geometry.map { Point(it.lat, it.lng) } }
+        repeat(catcher.onPosition(at, accuracy, trip.progress.distanceToNextManeuver, steps)) { engine.advanceToNextStep() }
     }
 
     private fun checkRoute(engine: FerrostarCore, trip: TripState.Navigating) {
@@ -163,11 +181,13 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         guidance.update { it?.copy(computing = true) }
         scope.launch {
             try {
-                val heading = raw.courseOverGround?.degrees?.toDouble()
+                // Someone on foot can simply turn round.
+                val heading = if (current.mode == TravelMode.WALK) null else raw.courseOverGround?.degrees?.toDouble()
                 val to = Point(current.destination.lat, current.destination.lon)
-                val route = backend.routes(at, to, language, alternatives = 0, heading = heading).first()
-                engine.replaceRoute(route, config())
+                val route = backend.routes(at, to, current.mode, language, alternatives = 0, heading = heading).first()
+                engine.replaceRoute(route, config(current.mode))
                 monitor.onRouteReplaced()
+                catcher.reset()
                 lastAttemptFailed = false
                 guidance.update { it?.copy(line = route.line(), status = RouteStatus.ON_ROUTE, computing = false) }
             } catch (_: ServerException) {
@@ -181,13 +201,20 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     /** A home server may be reachable without Internet, so any network counts. */
     private fun online() = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
 
-    private fun config() = NavigationControllerConfig(
+    /** The slower the travel, the closer to the turn before the next instruction shows. */
+    private fun config(mode: TravelMode) = NavigationControllerConfig(
         WaypointAdvanceMode.WaypointWithinRange(100.0),
-        stepAdvanceDistanceEntryAndSnappedExit(30u, 5u, 32u),
-        stepAdvanceDistanceToEndOfStep(30u, 32u),
+        stepAdvanceDistanceEntryAndSnappedExit(mode.turnMeters(), 5u, 32u),
+        stepAdvanceDistanceToEndOfStep(mode.turnMeters(), 32u),
         RouteDeviationTracking.None,
         CourseFiltering.SNAP_TO_ROUTE,
     )
+
+    private fun TravelMode.turnMeters(): UShort = when (this) {
+        TravelMode.CAR -> 30u
+        TravelMode.BIKE -> 20u
+        TravelMode.WALK -> 12u
+    }
 
     private fun Route.line() = geometry.map { Point(it.lat, it.lng) }
 
