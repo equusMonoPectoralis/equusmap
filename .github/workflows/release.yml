@@ -54,6 +54,9 @@ jobs:
       - uses: actions/setup-java@v6
         with: {distribution: temurin, java-version: 25}
       - uses: gradle/actions/setup-gradle@v6
+      - name: Install the NDK, which strips the native libraries
+        shell: sh
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$(sed -n 's/.*ndkVersion = "\(.*\)"/\1/p' android/app/build.gradle.kts)" > /dev/null
       - name: Build the signed APK files
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

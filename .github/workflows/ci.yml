@@ -54,7 +54,17 @@ jobs:
       - uses: actions/setup-java@v6
         with: {distribution: temurin, java-version: 25}
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew lintDebug testDebugUnitTest assembleDebug
+      - name: Install the NDK, which strips the native libraries
+        shell: sh
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$(sed -n 's/.*ndkVersion = "\(.*\)"/\1/p' app/build.gradle.kts)" > /dev/null
+      - name: Lint, test and build
+        shell: bash
+        run: |
+          ./gradlew lintDebug testDebugUnitTest assembleDebug 2>&1 | tee build.log || {
+            echo "::error::$(grep -v '^w:' build.log | grep -A25 -m1 -E '^e:|FAILED|went wrong' | head -c 3000 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          }
+          test "$(stat -c %s app/build/outputs/apk/debug/app-debug.apk)" -lt 200000000
       - name: No Google Play Services or Firebase
         run: |
           ./gradlew -q :app:dependencies --configuration debugRuntimeClasspath > deps.txt
