@@ -51,7 +51,7 @@ fun SearchBar(place: String?, alert: Boolean, warning: Boolean, onSearch: () -> 
     val colors = MaterialTheme.colorScheme
     Surface(onSearch, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(28.dp), shadowElevation = 6.dp, color = colors.surface) {
         Row(Modifier.padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
-            if (place == null) AppIcon(R.drawable.ic_search, Modifier.padding(start = Space.m).size(26.dp)) else Disc(R.drawable.ic_place, Tones.red, 40.dp)
+            if (place == null) AppIcon(R.drawable.ic_search, Modifier.padding(start = Space.m).size(24.dp)) else Disc(R.drawable.ic_place, Tones.red)
             Text(
                 place ?: stringResource(R.string.search_hint), Modifier.weight(1f).padding(horizontal = Space.m),
                 color = if (place == null) colors.onSurfaceVariant else colors.onSurface,
@@ -94,8 +94,8 @@ private fun Tile(@DrawableRes icon: Int, color: Color, @StringRes label: Int, @S
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Box {
-            Disc(icon, color, 40.dp)
-            if (add) Surface(Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp).size(18.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = color) {
+            Disc(icon, color)
+            if (add) Surface(Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp).size(16.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = color) {
                 AppIcon(R.drawable.ic_zoom_in, Modifier.padding(2.dp))
             }
         }

@@ -105,12 +105,15 @@ fun BoxScope.NavigationOverlay(
             side.align(if (landscape) Alignment.BottomStart else Alignment.BottomCenter).onSizeChanged { bottom = if (landscape) 0 else it.height; onCovered(top, bottom) },
             horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Attribution(Modifier.align(Alignment.Start))
+            // Beside the button when nothing else is there, to leave more of the map.
+            val beside = following && !g.arrived
+            if (!beside) Attribution(Modifier.align(Alignment.Start))
             if (!g.arrived) Box(Modifier.fillMaxWidth()) {
+                if (beside) Attribution(Modifier.align(Alignment.BottomStart).padding(end = 58.dp))
                 if (!following) Button(onRecentre, Modifier.align(Alignment.Center).heightIn(min = 48.dp)) { Text(stringResource(R.string.recentre)) }
                 // Without the server, nobody knows what is along the route.
-                if (!offline) Surface({ looking = true }, Modifier.align(Alignment.CenterEnd).size(56.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
-                    Box(contentAlignment = Alignment.Center) { AppIcon(R.drawable.ic_search, Modifier.size(28.dp), stringResource(R.string.along_route)) }
+                if (!offline) Surface({ looking = true }, Modifier.align(Alignment.CenterEnd).size(50.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+                    Box(contentAlignment = Alignment.Center) { AppIcon(R.drawable.ic_search, Modifier.size(25.dp), stringResource(R.string.along_route)) }
                 }
             }
             Trip(navigator, g, onOverview)
@@ -132,7 +135,7 @@ private fun Maneuver(g: Guidance) {
                             g.recalculating -> R.drawable.ic_route
                             else -> maneuverIcon(content?.maneuverType, content?.maneuverModifier)
                         },
-                        Modifier.padding(Space.s).size(72.dp),
+                        Modifier.padding(Space.s).size(64.dp),
                     )
                 }
                 Column(Modifier.weight(1f)) {
@@ -159,7 +162,7 @@ private fun Maneuver(g: Guidance) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
             ) {
                 Text(stringResource(R.string.then), fontSize = 18.sp)
-                AppIcon(maneuverIcon(next.maneuverType, next.maneuverModifier), Modifier.size(30.dp))
+                AppIcon(maneuverIcon(next.maneuverType, next.maneuverModifier), Modifier.size(27.dp))
                 Text(next.text, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -202,12 +205,12 @@ private fun Trip(navigator: Navigator, g: Guidance, onOverview: () -> Unit) {
                 g.stops.firstOrNull()?.let { Text(stringResource(R.string.via_stop, it.name), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 if (!g.recalculating) Text(stringResource(R.string.route_summary, arrival, distanceText(g.metersLeft)), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            FilledTonalIconButton({ navigator.mute(!muted) }, Modifier.size(56.dp)) {
-                AppIcon(if (muted) R.drawable.ic_mute else R.drawable.ic_volume, Modifier.size(28.dp), stringResource(if (muted) R.string.unmute else R.string.mute))
+            FilledTonalIconButton({ navigator.mute(!muted) }, Modifier.size(50.dp)) {
+                AppIcon(if (muted) R.drawable.ic_mute else R.drawable.ic_volume, Modifier.size(25.dp), stringResource(if (muted) R.string.unmute else R.string.mute))
             }
-            FilledTonalIconButton(onOverview, Modifier.size(56.dp)) { AppIcon(R.drawable.ic_overview, Modifier.size(28.dp), stringResource(R.string.overview)) }
-            FilledIconButton(navigator::stop, Modifier.size(56.dp), colors = IconButtonDefaults.filledIconButtonColors(Tones.red, Color.White)) {
-                AppIcon(R.drawable.ic_close, Modifier.size(30.dp), stringResource(R.string.stop))
+            FilledTonalIconButton(onOverview, Modifier.size(50.dp)) { AppIcon(R.drawable.ic_overview, Modifier.size(25.dp), stringResource(R.string.overview)) }
+            FilledIconButton(navigator::stop, Modifier.size(50.dp), colors = IconButtonDefaults.filledIconButtonColors(Tones.red, Color.White)) {
+                AppIcon(R.drawable.ic_close, Modifier.size(27.dp), stringResource(R.string.stop))
             }
         }
     }

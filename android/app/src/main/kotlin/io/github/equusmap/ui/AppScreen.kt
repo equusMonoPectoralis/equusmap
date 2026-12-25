@@ -285,7 +285,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                 horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Space.m),
             ) {
                 MapButton(
-                    R.drawable.ic_locate, R.string.locate, 56.dp,
+                    R.drawable.ic_locate, R.string.locate, 50.dp,
                     if (state.following) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, ::locate,
                 )
             }
@@ -293,7 +293,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
 
         if (panel == Panel.None) Dock(
             model, data,
-            Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = Space.m, vertical = Space.s),
+            Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = Space.m, vertical = Space.s),
         ) { onPage(Page.FAVORITES) }
         if (panel != Panel.None) {
             val covered = { b: Int, s: Int -> bottom = b; start = s }
@@ -345,7 +345,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
                     }
                 }
                 // Not over an open sheet.
-                if (bottom <= tall) MapButton(R.drawable.ic_layers, R.string.layers, 48.dp) { layers = true }
+                if (bottom <= tall) MapButton(R.drawable.ic_layers, R.string.layers, 44.dp) { layers = true }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
@@ -406,6 +406,6 @@ private fun ConnectionNotice(lost: Boolean, hasNetwork: Boolean, hasArea: Boolea
 @Composable
 private fun MapButton(@DrawableRes icon: Int, @StringRes label: Int, size: Dp, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) {
     Surface(onClick, Modifier.size(size), shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = tint, shadowElevation = 4.dp) {
-        Box(contentAlignment = Alignment.Center) { AppIcon(icon, description = stringResource(label)) }
+        Box(contentAlignment = Alignment.Center) { AppIcon(icon, Modifier.size(22.dp), stringResource(label)) }
     }
 }

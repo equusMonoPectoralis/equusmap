@@ -39,7 +39,7 @@ object Tones {
 
 /** White drawing on a coloured disc: things are found by colour before they are read. */
 @Composable
-fun Disc(@DrawableRes icon: Int, color: Color, size: Dp = 40.dp, description: String? = null) =
+fun Disc(@DrawableRes icon: Int, color: Color, size: Dp = 36.dp, description: String? = null) =
     Surface(Modifier.size(size), shape = CircleShape, color = color, contentColor = Color.White) {
         // A little light from above. White stays readable on it.
         Box(Modifier.background(Brush.verticalGradient(listOf(lerp(color, Color.White, 0.14f), color))), Alignment.Center) { AppIcon(icon, Modifier.padding(size / 4.5f), description) }
