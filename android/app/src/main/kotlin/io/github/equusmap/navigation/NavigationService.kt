@@ -61,8 +61,9 @@ class NavigationService : Service() {
     private fun content(g: Guidance?): Content {
         if (g == null) return Content(getString(R.string.app_name), "", R.drawable.ic_route)
         if (g.arrived) return Content(getString(R.string.arrived), g.destination.name, R.drawable.ic_arrive)
+        if (g.recalculating) return Content(getString(R.string.rerouting), g.destination.name, R.drawable.ic_route)
         val primary = g.instruction?.primaryContent
-        val title = listOfNotNull(plainDistance(resources, g.metersToManeuver), primary?.text).joinToString(" · ")
+        val title = listOfNotNull(if (g.gpsLost) getString(R.string.gps_lost) else plainDistance(resources, g.metersToManeuver), primary?.text).joinToString(" · ")
         val arrival = DateFormat.getTimeFormat(this).format(Date(System.currentTimeMillis() + (g.secondsLeft * 1000).toLong()))
         return Content(
             title, getString(R.string.arrival_summary, arrival, plainDistance(resources, g.metersLeft)),

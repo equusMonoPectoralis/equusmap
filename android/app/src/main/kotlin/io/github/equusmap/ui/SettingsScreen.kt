@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,7 +59,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.equusmap.AppLanguage
 import io.github.equusmap.BuildConfig
@@ -234,7 +237,11 @@ private fun ServerCard(address: String, test: Load<Health>, change: Load<Unit>, 
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(address.toHttpUrlOrNull()?.short() ?: address, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        address.toHttpUrlOrNull()?.short() ?: address,
+                        autoSize = TextAutoSize.StepBased(12.sp, MaterialTheme.typography.titleLarge.fontSize, 0.5.sp),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge,
+                    )
                     val text = when {
                         problem != null -> stringResource(problem.text())
                         test is Load.Ready -> stringResource(R.string.server_version, test.value.version)

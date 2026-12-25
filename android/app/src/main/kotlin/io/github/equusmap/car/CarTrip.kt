@@ -35,11 +35,11 @@ class CarTrip(private val car: CarContext, private val navigator: Navigator) {
         if (g == null || g.arrived) return end()
         if (!started) { manager.navigationStarted(); started = true }
         val step = carStep(car, g) ?: return
-        val shown = listOf(g.instruction, distance(g.metersToManeuver), (g.secondsLeft / 60).toInt(), g.computing)
+        val shown = listOf(g.instruction, distance(g.metersToManeuver), (g.secondsLeft / 60).toInt(), g.recalculating)
         if (shown == last) return
         last = shown
         val trip = Trip.Builder()
-        if (g.computing) trip.setLoading(true)
+        if (g.recalculating) trip.setLoading(true)
         else trip.addStep(step, estimate(g.metersToManeuver, if (g.metersLeft > 0) g.secondsLeft * g.metersToManeuver / g.metersLeft else 0.0))
             .addDestination(Destination.Builder().setName(g.destination.name).build(), estimate(g.metersLeft, g.secondsLeft))
         manager.updateTrip(trip.build())

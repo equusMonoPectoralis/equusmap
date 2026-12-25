@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -77,7 +78,11 @@ data class Guidance(
     val rests: List<Place> = emptyList(),
     /** The last change of stops was given up: no route was found through them. */
     val stopsRefused: Boolean = false,
+    /** No position for a while: the distances on screen are old. */
+    val gpsLost: Boolean = false,
 ) {
+    /** A turn was missed or the stops changed: the times and the next manoeuvre no longer hold. */
+    val recalculating get() = !arrived && !gpsLost && (computing || status == RouteStatus.MAYBE_OFF_ROUTE || status == RouteStatus.OFF_ROUTE)
     val marks get() = rests.map { Mark(it.point, PlaceKind.REST.image) } + stops.map { Mark(it.point, STOP) }
 }
 
@@ -97,6 +102,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private var monitor = RerouteMonitor(rerouting)
     private val catcher = StepCatcher()
     private var lastFix: Any? = null
+    @Volatile private var lastHeard = 0L
     private var lastAttemptFailed = false
     private var startedAt = 0L
     private var restJob: Job? = null
@@ -112,7 +118,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
             // The engine opens no connection: rerouting is decided by RerouteMonitor; the engine never asks for a route.
             CustomRouteProvider { _, _ -> throw UnsupportedOperationException() },
             OkHttpClientProvider(OkHttpClient()),
-            GpsProvider(phone),
+            GpsProvider(phone, ::onFix),
             config(mode),
             null,
         )
@@ -128,6 +134,21 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         try { context.startForegroundService(Intent(context, NavigationService::class.java)) } catch (_: IllegalStateException) { }
         scope.launch { engine.state.collect { onState(engine, it) } }
         findRests()
+        lastHeard = SystemClock.elapsedRealtime()
+        scope.launch { watchSignal() }
+    }
+
+    private fun onFix() {
+        lastHeard = SystemClock.elapsedRealtime()
+        guidance.update { it?.copy(gpsLost = false) }
+    }
+
+    /** The phone sends a position every second, also when it does not move. */
+    private suspend fun watchSignal() {
+        while (true) {
+            delay(1_000)
+            if (SystemClock.elapsedRealtime() - lastHeard > SIGNAL_MILLIS) guidance.update { it?.copy(gpsLost = !it.arrived) }
+        }
     }
 
     /** The map does not hold rest areas: the server looks along the route. Without it, there are none. */
@@ -298,10 +319,10 @@ class Navigator(private val context: Context, private val store: AppStore, priva
 
     private fun Guidance.ahead() = (stops + destination).map { it.point }.toTypedArray()
 
-    private companion object { const val MIN_TRIP_METERS = 100.0; const val STOP_METERS = 35.0; const val NOTICE_MILLIS = 8_000L; const val MOST_RESTS = 30; const val REST_DETOUR_SECONDS = 300 }
+    private companion object { const val MIN_TRIP_METERS = 100.0; const val STOP_METERS = 35.0; const val NOTICE_MILLIS = 8_000L; const val SIGNAL_MILLIS = 8_000L; const val MOST_RESTS = 30; const val REST_DETOUR_SECONDS = 300 }
 }
 
-private class GpsProvider(private val phone: PhoneLocation) : NavigationLocationProviding {
+private class GpsProvider(private val phone: PhoneLocation, private val onFix: () -> Unit) : NavigationLocationProviding {
     override suspend fun lastLocation(): Location? = phone.last()
-    override fun locationUpdates(intervalMillis: Long): Flow<Location> = phone.updates(intervalMillis)
+    override fun locationUpdates(intervalMillis: Long): Flow<Location> = phone.updates(intervalMillis).onEach { onFix() }
 }

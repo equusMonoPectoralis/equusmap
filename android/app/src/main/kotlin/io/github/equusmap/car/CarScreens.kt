@@ -226,7 +226,7 @@ class GuidanceScreen(car: CarContext, private val model: CarModel) : Screen(car)
         val muted = model.store.data.map { it.muted }.distinctUntilChanged()
         // The car limits how often a screen changes: only what can be read counts.
         lifecycleScope.launch {
-            combine(model.navigator.state.filterNotNull(), muted) { g, m -> listOf(distance(g.metersToManeuver), g.instruction, (g.secondsLeft / 60).toInt(), distance(g.metersLeft), g.arrived, g.computing, g.status, m) }
+            combine(model.navigator.state.filterNotNull(), muted) { g, m -> listOf(distance(g.metersToManeuver), g.instruction, (g.secondsLeft / 60).toInt(), distance(g.metersLeft), g.arrived, g.recalculating, g.gpsLost, g.status, m) }
                 .distinctUntilChanged().collect { invalidate() }
         }
     }
@@ -240,15 +240,17 @@ class GuidanceScreen(car: CarContext, private val model: CarModel) : Screen(car)
         actions.addAction(Action.Builder().setTitle(carContext.getString(if (g?.arrived == true) R.string.finish else R.string.stop)).setOnClickListener { model.navigator.stop() }.build())
         val template = NavigationTemplate.Builder().setActionStrip(actions.build()).setMapActionStrip(carContext.mapActions(model)).setBackgroundColor(CarColor.GREEN)
         if (g != null) template.setNavigationInfo(info(g))
-        if (g != null && !g.arrived) template.setDestinationTravelEstimate(estimate(g.metersLeft, g.secondsLeft))
+        if (g != null && !g.arrived && !g.recalculating) template.setDestinationTravelEstimate(estimate(g.metersLeft, g.secondsLeft))
         return template.build()
     }
 
     private fun info(g: Guidance): NavigationTemplate.NavigationInfo {
         if (g.arrived) return MessageInfo.Builder(carContext.getString(R.string.arrived)).setText(g.destination.name).setImage(carContext.whiteIcon(R.drawable.ic_arrive)).build()
+        if (g.gpsLost) return MessageInfo.Builder(carContext.getString(R.string.gps_lost)).setText(g.instruction?.primaryContent?.text.orEmpty()).setImage(carContext.whiteIcon(R.drawable.ic_locate)).build()
+        if (g.recalculating) return MessageInfo.Builder(carContext.getString(R.string.rerouting)).setImage(carContext.whiteIcon(R.drawable.ic_route)).build()
         if (g.status == RouteStatus.OFF_ROUTE_OFFLINE) return MessageInfo.Builder(carContext.getString(R.string.off_route_offline)).setImage(carContext.whiteIcon(R.drawable.ic_offline)).build()
         val step = carStep(carContext, g)
-        return if (g.computing || step == null) RoutingInfo.Builder().setLoading(true).build() else RoutingInfo.Builder().setCurrentStep(step, distance(g.metersToManeuver)).build()
+        return if (step == null) RoutingInfo.Builder().setLoading(true).build() else RoutingInfo.Builder().setCurrentStep(step, distance(g.metersToManeuver)).build()
     }
 }
 

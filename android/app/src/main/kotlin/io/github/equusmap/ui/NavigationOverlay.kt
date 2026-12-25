@@ -125,14 +125,25 @@ private fun Maneuver(g: Guidance) {
         Column(Modifier.background(Brush.verticalGradient(listOf(GuidanceColors.top, GuidanceColors.background)))) {
             Row(Modifier.padding(Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
                 Surface(shape = RoundedCornerShape(20.dp), color = GuidanceColors.text.copy(alpha = 0.14f), contentColor = GuidanceColors.text) {
-                    AppIcon(if (g.arrived) R.drawable.ic_arrive else maneuverIcon(content?.maneuverType, content?.maneuverModifier), Modifier.padding(Space.s).size(72.dp))
+                    AppIcon(
+                        when {
+                            g.arrived -> R.drawable.ic_arrive
+                            g.gpsLost -> R.drawable.ic_locate
+                            g.recalculating -> R.drawable.ic_route
+                            else -> maneuverIcon(content?.maneuverType, content?.maneuverModifier)
+                        },
+                        Modifier.padding(Space.s).size(72.dp),
+                    )
                 }
                 Column(Modifier.weight(1f)) {
                     if (g.arrived) {
                         Text(stringResource(R.string.arrived), fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp)
                         Text(g.destination.name, fontSize = 20.sp, lineHeight = 26.sp)
+                    } else if (g.recalculating) {
+                        Text(stringResource(R.string.rerouting), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp)
                     } else {
-                        Text(distanceText(g.metersToManeuver), fontSize = 40.sp, fontWeight = FontWeight.Black, lineHeight = 44.sp)
+                        if (g.gpsLost) Text(stringResource(R.string.gps_lost), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp)
+                        else Text(distanceText(g.metersToManeuver), fontSize = 40.sp, fontWeight = FontWeight.Black, lineHeight = 44.sp)
                         // Announced once per manoeuvre, not at every metre.
                         Text(
                             content?.text.orEmpty(), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -141,8 +152,9 @@ private fun Maneuver(g: Guidance) {
                     }
                 }
             }
+            if (g.recalculating) LinearProgressIndicator(Modifier.fillMaxWidth(), color = GuidanceColors.text, trackColor = GuidanceColors.text.copy(alpha = 0.2f))
             val next = g.next?.primaryContent
-            if (!g.arrived && next != null) Row(
+            if (!g.arrived && !g.recalculating && next != null) Row(
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.18f)).padding(horizontal = Space.l, vertical = Space.s),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
             ) {
@@ -163,20 +175,14 @@ private fun Status(navigator: Navigator, g: Guidance) {
         if (voice == VoiceGuide.State.NO_OFFLINE_VOICE) { delay(10_000); voiceNotice = false }
     }
     val text = when {
-        g.arrived -> null
-        g.computing -> R.string.rerouting
+        g.arrived || g.recalculating -> null
         g.stopsRefused -> R.string.stops_refused
-        g.status == RouteStatus.MAYBE_OFF_ROUTE -> R.string.maybe_off_route
-        g.status == RouteStatus.OFF_ROUTE -> R.string.rerouting
         g.status == RouteStatus.OFF_ROUTE_OFFLINE -> R.string.off_route_offline
         voiceNotice && voice == VoiceGuide.State.NO_OFFLINE_VOICE -> R.string.no_voice
         else -> null
     } ?: return
     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer, shadowElevation = 3.dp) {
-        Column {
-            Text(stringResource(text), Modifier.padding(Space.m).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
-            if (g.computing) LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
+        Text(stringResource(text), Modifier.padding(Space.m).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -191,9 +197,10 @@ private fun Trip(navigator: Navigator, g: Guidance, onOverview: () -> Unit) {
                 return@Row
             }
             Column(Modifier.weight(1f).padding(start = Space.s)) {
-                Text(durationText(g.secondsLeft), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = goodColor(), maxLines = 1)
+                if (g.recalculating) Text(stringResource(R.string.rerouting), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+                else Text(durationText(g.secondsLeft), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = goodColor(), maxLines = 1)
                 g.stops.firstOrNull()?.let { Text(stringResource(R.string.via_stop, it.name), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                Text(stringResource(R.string.route_summary, arrival, distanceText(g.metersLeft)), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!g.recalculating) Text(stringResource(R.string.route_summary, arrival, distanceText(g.metersLeft)), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             FilledTonalIconButton({ navigator.mute(!muted) }, Modifier.size(56.dp)) {
                 AppIcon(if (muted) R.drawable.ic_mute else R.drawable.ic_volume, Modifier.size(28.dp), stringResource(if (muted) R.string.unmute else R.string.mute))

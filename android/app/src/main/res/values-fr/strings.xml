@@ -241,8 +241,8 @@
     <string name="unmute">Remettre la voix</string>
     <string name="overview">Voir tout l\'itinéraire</string>
     <string name="recentre">Revenir à ma position</string>
-    <string name="maybe_off_route">Vous avez peut-être quitté l\'itinéraire</string>
-    <string name="rerouting">Recherche d\'un nouvel itinéraire…</string>
+    <string name="rerouting">Recalcul en cours…</string>
+    <string name="gps_lost">Aucun signal GPS</string>
     <string name="off_route_offline">Hors de l\'itinéraire, et votre serveur ne répond pas. L\'ancien itinéraire reste visible.</string>
     <string name="no_voice">Pas de voix hors ligne sur ce téléphone. Installez-en une dans les réglages Android, à « synthèse vocale ».</string>
     <string name="places_short">Lieux</string>

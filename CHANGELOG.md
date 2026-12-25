@@ -10,6 +10,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 - **Connected phones**, in the settings: see which phones have access to your server, and remove a lost one.
 - The APK files are half as large: 15 MB for most phones instead of 30.
 - Fuller icons for places, and a sharp turn that looks like one.
+- A missed turn shows "Recalculating" at once in place of the manoeuvre and the time left, and a lost GPS signal is said, on the phone and in the car.
+- A long server name stays on one line in the settings.
 - Fixed: "Wrong, expired or already used code" shown although the phone was connected. The QR code was read twice.
 - Fixed: the port `:443` shown after the name of the server.
 - Fixed: a full storage could stop the app. An unreadable data file is now kept aside instead of being lost.

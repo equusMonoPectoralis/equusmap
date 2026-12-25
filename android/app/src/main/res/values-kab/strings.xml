@@ -238,8 +238,8 @@
     <string name="unmute">Err-d taɣect</string>
     <string name="overview">Sken akk abrid</string>
     <string name="recentre">Uɣal ɣer udig-iw</string>
-    <string name="maybe_off_route">Ahat teffɣeḍ i ubrid</string>
-    <string name="rerouting">Anadi n ubrid amaynut…</string>
+    <string name="rerouting">Asiḍen tikkelt nniḍen…</string>
+    <string name="gps_lost">Ulac azamul GPS</string>
     <string name="off_route_offline">Teffɣeḍ i ubrid, aqeddac-ik ur d-yettarra ara. Abrid aqbur yeqqim yettban.</string>
     <string name="no_voice">Ulac taɣect war tuqqna deg tiliɣri-a. Sbedd yiwet deg yiɣewwaren n Android, deg “text-to-speech”.</string>
     <string name="places_short">Idgan</string>
