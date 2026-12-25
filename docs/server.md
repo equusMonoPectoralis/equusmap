@@ -105,7 +105,26 @@ The server knows 2,727 open timetables, from the [Mobility Database](https://mob
 docker compose exec api equusmap pair
 ```
 
-In the app, type the address and the code, or scan the QR code. A code works once and expires after 10 minutes. `pair --user NAME` creates a separate person, with separate places and trips.
+In the app, type the address and the code, or scan the QR code. A code works once and expires after 10 minutes: run the command again for each phone.
+
+### One person or several
+
+There are no accounts and no passwords. The code says who the phone belongs to.
+
+| You want to connect | Command |
+|---|---|
+| Your phone | `docker compose exec api equusmap pair` |
+| Your second phone, or your phone again after a reinstall | the same command |
+| Someone else | `docker compose exec api equusmap pair --user alice` |
+| Another phone of that person | the same command, with the same name |
+
+- Without `--user`, the phone belongs to the person named `me`.
+- A new name creates a new person. Write it the same way each time: `alice` and `Alice` are two people.
+- Each person has their own saved places and trips. The map of the server is shared, and only the first person created can change it.
+- Phones of one person share their places once **Sync saved places** is on, in the settings of each phone. It is off by default. After a reinstall, turn it on again and the places come back.
+- Recent searches, settings and offline areas stay on each phone. Trips sent to the server are kept there, but the app does not bring them back.
+
+### See and remove phones
 
 ```sh
 docker compose exec api equusmap devices   # also in the settings of the app

@@ -19,6 +19,8 @@ docker compose exec api equusmap pair
 
 Type the address and the code in the app, or scan the QR code. The app then asks which part of the world you need, and the server prepares it.
 
+Each code connects one phone. For your other phones, run the same `pair` command again. For another person, add a name: `equusmap pair --user alice`. They get their own places and trips.
+
 ## What runs
 
 The compose file starts five containers from this one image, on a private network, and opens one port. The variable `SERVICE` tells each one its work.

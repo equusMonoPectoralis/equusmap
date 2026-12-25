@@ -38,7 +38,8 @@ Without a command, runs the service named by SERVICE: api, prepare, photon, valh
   prepare [--update]    build the data of the region once; --update looks for newer data
   regions               list the maps that can be prepared
   filter OUTLINE        keep the places of an address dump (stdin to stdout) inside a .poly file
-  pair [--user NAME]    show a single-use QR code to connect a phone
+  pair [--user NAME]    show a single-use QR code to connect a phone;
+                        NAME is another person, with their own places (default: me)
   devices               list connected devices
   revoke ID             disconnect a device
   backup                write users, devices, favorites and trips to stdout

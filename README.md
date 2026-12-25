@@ -26,6 +26,8 @@ docker compose exec api equusmap pair
 
 The last command shows a QR code and a pairing code for the app. The app then asks which part of the world you need, and the server prepares it.
 
+Each code connects one phone. Run the command again for your other phones, and add `--user alice` for another person, who gets their own places: see [One person or several](docs/server.md#one-person-or-several).
+
 Then read the [server guide](docs/server.md): sizes, HTTPS, Nginx, SWAG, Traefik, updates, backups.
 
 ## Install the app
