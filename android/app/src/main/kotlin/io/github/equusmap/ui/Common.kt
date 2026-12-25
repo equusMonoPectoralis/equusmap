@@ -4,14 +4,20 @@ import android.content.res.Resources
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRowScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,6 +44,16 @@ fun AppIcon(@DrawableRes icon: Int, modifier: Modifier = Modifier, description: 
 @Composable
 fun IconAction(@DrawableRes icon: Int, @StringRes label: Int, modifier: Modifier = Modifier, onClick: () -> Unit) =
     IconButton(onClick, modifier.size(48.dp)) { AppIcon(icon, description = stringResource(label)) }
+
+/** One of a few choices side by side. The room of the tick is always kept: choosing changes no size. */
+@Composable
+fun SingleChoiceSegmentedButtonRowScope.Choice(@StringRes label: Int, chosen: Boolean, index: Int, count: Int, onChoose: () -> Unit) =
+    SegmentedButton(chosen, onChoose, SegmentedButtonDefaults.itemShape(index, count), Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = Space.xs), icon = {}) {
+        Box(Modifier.fillMaxWidth(), Alignment.Center) {
+            if (chosen) AppIcon(R.drawable.ic_check, Modifier.align(Alignment.CenterStart).size(16.dp))
+            DiscLabel(stringResource(label), Modifier.padding(horizontal = 18.dp))
+        }
+    }
 
 @StringRes
 fun Problem.text(): Int = when (this) {

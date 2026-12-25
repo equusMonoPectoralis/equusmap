@@ -16,8 +16,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -49,7 +47,7 @@ fun KindsScreen(data: AppData, update: ((AppData) -> AppData) -> Unit, onBack: (
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(bottom = Space.xl)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = Space.m)) {
             listOf(false to R.string.kinds_map, true to R.string.kinds_drive).forEachIndexed { i, (choice, label) ->
-                SegmentedButton(driving == choice, { driving = choice }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(stringResource(label)) }
+                Choice(label, driving == choice, i, 2) { driving = choice }
             }
         }
         Text(stringResource(if (driving) R.string.kinds_drive_help else R.string.map_places_help), Modifier.padding(horizontal = Space.s), color = MaterialTheme.colorScheme.onSurfaceVariant)

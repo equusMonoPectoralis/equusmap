@@ -33,8 +33,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -106,7 +104,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, data: AppData, onPage: 
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.m)) {
                     val choices = listOf(ThemeChoice.SYSTEM to R.string.theme_system, ThemeChoice.LIGHT to R.string.theme_light, ThemeChoice.DARK to R.string.theme_dark)
                     choices.forEachIndexed { i, (choice, label) ->
-                        SegmentedButton(data.theme == choice, { model.update { it.copy(theme = choice) } }, SegmentedButtonDefaults.itemShape(i, choices.size)) { Text(stringResource(label)) }
+                        Choice(label, data.theme == choice, i, choices.size) { model.update { it.copy(theme = choice) } }
                     }
                 }
                 Item(R.drawable.ic_choose, Tones.teal, stringResource(R.string.map_places), stringResource(R.string.map_places_text), { Chevron() }) { onPage(Page.KINDS) }
