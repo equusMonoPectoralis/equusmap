@@ -247,6 +247,8 @@
     <string name="unmute">Unmute the voice</string>
     <string name="overview">Show the whole route</string>
     <string name="recentre">Back to my position</string>
+    <string name="north_up">North at the top</string>
+    <string name="road_up">Road at the top</string>
     <string name="rerouting">Recalculating…</string>
     <string name="gps_lost">No GPS signal</string>
     <string name="off_route_offline">Off the route, and your server does not answer. The old route stays visible.</string>

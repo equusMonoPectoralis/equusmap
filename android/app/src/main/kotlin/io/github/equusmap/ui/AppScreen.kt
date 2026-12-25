@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -43,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -136,16 +139,19 @@ private fun BoxScope.GuidanceMap(model: MainViewModel, state: UiState, data: App
     var hidden by remember { mutableStateOf(0 to 0) }
     val density = LocalDensity.current
     var overview by remember { mutableIntStateOf(0) }
+    var northUp by rememberSaveable { mutableStateOf(false) }
+    var turned by remember { mutableFloatStateOf(0f) }
     MapCanvas(
         MapContent(
             style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(g.mode == TravelMode.CAR), region = (state.region as? Load.Ready)?.value,
             pin = g.destination.point, marks = g.marks, routes = listOf(g.line), location = g.location ?: position,
-            tracking = if (state.following) Tracking.DRIVING else Tracking.NONE, overview = overview,
+            tracking = if (!state.following) Tracking.NONE else if (northUp) Tracking.DRIVING_NORTH else Tracking.DRIVING, overview = overview, guiding = true,
             top = WindowTop() + hidden.first, bottom = hidden.second, start = if (landscape) WindowSide(left = true) + with(density) { SidePanel.roundToPx() } else 0, end = WindowSide(left = false),
         ),
         remember(model) {
             object : MapEvents {
                 override fun onTrackingLost() = model.follow(false)
+                override fun onTurned(bearing: Double) { turned = bearing.toFloat() }
             }
         },
         stringResource(R.string.map_description), Modifier.fillMaxSize(),
@@ -154,6 +160,13 @@ private fun BoxScope.GuidanceMap(model: MainViewModel, state: UiState, data: App
         model.navigator, g, offline, landscape, state.following, { model.follow(true) },
         { model.follow(false); overview++ }, { t, b -> hidden = t to b },
     )
+    Surface(
+        { if (state.following) northUp = !northUp else model.follow(true) },
+        Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(Space.m).padding(top = with(density) { hidden.first.toDp() } + Space.s).size(48.dp),
+        shape = CircleShape, color = Color.Transparent,
+    ) {
+        Image(painterResource(R.drawable.map_compass), stringResource(if (northUp) R.string.road_up else R.string.north_up), Modifier.graphicsLayer { rotationZ = -turned })
+    }
 }
 
 /** The map under a fixed pin, to choose a point. */

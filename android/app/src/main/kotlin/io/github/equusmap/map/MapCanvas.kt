@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -49,8 +50,8 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Polygon
 
-/** How the camera moves with the phone. */
-enum class Tracking { NONE, NORTH, DRIVING }
+/** How the camera moves with the phone. Both DRIVING ones are for the guidance: the road up, or the north up. */
+enum class Tracking { NONE, NORTH, DRIVING, DRIVING_NORTH }
 
 /** Part of a journey by public transport, in the colour of its line. */
 data class MapLeg(val points: List<Point>, val color: String?, val onFoot: Boolean)
@@ -89,6 +90,8 @@ data class MapContent(
     val tracking: Tracking = Tracking.NONE,
     /** Each new value shows the whole route once. */
     val overview: Int = 0,
+    /** Guidance: the whole route is shown only when [overview] changes, and the screen draws its own compass. */
+    val guiding: Boolean = false,
     /** Pixels hidden by bars and sheets. */
     val top: Int = 0,
     /** Where the compass goes; just below [top] unless a button is already there. */
@@ -111,6 +114,9 @@ interface MapEvents {
     fun onMoved(centre: Point, zoom: Double) = Unit
     fun onMark(index: Int) = Unit
     fun onTap(at: Point) = Unit
+
+    /** Degrees between the north and the top of the screen. */
+    fun onTurned(bearing: Double) = Unit
 
     /** The user moved the map: stop following. */
     fun onTrackingLost() = Unit
@@ -150,6 +156,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
                     if (index != null) listener.onRouteTap(index) else listener.onTap(Point(p.latitude, p.longitude))
                     index != null
                 }
+                m.addOnCameraMoveListener { listener.onTurned(m.cameraPosition.bearing) }
                 m.addOnCameraIdleListener {
                     if (restored) saved = m.cameraPosition
                     if (shown.flat) listener.onFrame(frame(m, this, shown))
@@ -177,6 +184,7 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         @Suppress("DEPRECATION")
         m.setPadding(content.start, content.top + ahead, content.end, content.bottom)
         val margin = (12 * res.displayMetrics.density).toInt()
+        m.uiSettings.isCompassEnabled = !content.guiding
         m.uiSettings.isRotateGesturesEnabled = !content.flat
         m.uiSettings.isTiltGesturesEnabled = !content.flat
         if (content.flat && restored) listener.onFrame(frame(m, view, content))
@@ -266,16 +274,21 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
         }
         ready.getSourceAs<GeoJsonSource>(LEGS)?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
-    LaunchedEffect(ready, content.routes, content.legs, content.overview, content.top, content.bottom, content.start) {
+    var overviewed by remember { mutableIntStateOf(0) }
+    val free = content.tracking == Tracking.NONE
+    LaunchedEffect(ready, content.routes, content.legs, content.overview, content.top, content.bottom, content.start, content.guiding && free) {
+        if (content.guiding && content.overview == overviewed) return@LaunchedEffect
         val all = content.routes.flatten() + content.legs.flatMap { it.points }
-        if (all.size > 1 && content.tracking == Tracking.NONE) {
+        if (all.size > 1 && free) {
+            overviewed = content.overview
             val bounds = LatLngBounds.Builder().includes(all.map { LatLng(it.lat, it.lon) }).build()
             val pin = (48 * res.displayMetrics.density).toInt() // the marker of the destination stands above its point
             // This padding replaces the one of the map, so it must include what bars and sheets hide.
             val margin = (40 * res.displayMetrics.density).toInt()
-            m.animateCamera(
-                CameraUpdateFactory.newLatLngBounds(bounds, content.start + margin, content.top + margin + pin, content.end + margin, content.bottom + margin),
-            )
+            val room = intArrayOf(content.start + margin, content.top + margin + pin, content.end + margin, content.bottom + margin)
+            // From the tilted view of the guidance, the route would look far away: it is shown from above, north up.
+            val above = if (content.guiding) m.getCameraForLatLngBounds(bounds, room, 0.0, 0.0) else null
+            m.animateCamera(if (above != null) CameraUpdateFactory.newCameraPosition(above) else CameraUpdateFactory.newLatLngBounds(bounds, room[0], room[1], room[2], room[3]))
         }
     }
     ShowLocation(m, ready, content) { listener.onTrackingLost() }
@@ -313,7 +326,7 @@ private fun ShowLocation(map: MapLibreMap, style: Style, content: MapContent, on
     LaunchedEffect(style, hasLocation, content.tracking) {
         if (!hasLocation) return@LaunchedEffect
         val component = map.locationComponent
-        component.renderMode = if (content.tracking == Tracking.DRIVING) RenderMode.GPS else RenderMode.COMPASS
+        component.renderMode = if (content.guiding || content.tracking == Tracking.DRIVING) RenderMode.GPS else RenderMode.COMPASS
         when (content.tracking) {
             Tracking.NONE -> component.cameraMode = CameraMode.NONE
             Tracking.NORTH -> {
@@ -323,6 +336,7 @@ private fun ShowLocation(map: MapLibreMap, style: Style, content: MapContent, on
                 component.setCameraMode(CameraMode.TRACKING, 600, maxOf(map.cameraPosition.zoom, 15.0), null, 0.0, null)
             }
             Tracking.DRIVING -> component.setCameraMode(CameraMode.TRACKING_GPS, 600, 17.0, null, 50.0, null)
+            Tracking.DRIVING_NORTH -> component.setCameraMode(CameraMode.TRACKING_GPS_NORTH, 600, 16.0, null, 0.0, null)
         }
     }
     DisposableEffect(map, style) {

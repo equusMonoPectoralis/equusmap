@@ -241,6 +241,8 @@
     <string name="unmute">Remettre la voix</string>
     <string name="overview">Voir tout l\'itinéraire</string>
     <string name="recentre">Revenir à ma position</string>
+    <string name="north_up">Nord en haut</string>
+    <string name="road_up">Route en haut</string>
     <string name="rerouting">Recalcul en cours…</string>
     <string name="gps_lost">Aucun signal GPS</string>
     <string name="off_route_offline">Hors de l\'itinéraire, et votre serveur ne répond pas. L\'ancien itinéraire reste visible.</string>

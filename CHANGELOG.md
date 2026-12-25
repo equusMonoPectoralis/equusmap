@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 - A missed turn shows "Recalculating" at once in place of the manoeuvre and the time left, and a lost GPS signal is said, on the phone and in the car.
 - The locate button and the map credits sit just above the bottom bar, and buttons are about 10 % smaller.
 - Choosing one of several buttons side by side no longer changes their size.
+- The compass stays on screen during guidance: one touch puts the north at the top, another the road, and the map keeps following.
 - A long server name stays on one line in the settings.
 - Fixed: "Wrong, expired or already used code" shown although the phone was connected. The QR code was read twice.
 - Fixed: the port `:443` shown after the name of the server.
