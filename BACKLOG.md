@@ -77,6 +77,7 @@ Not verified: a real walk or ride, a real car, the display behind the wheel, the
 | Version | Content |
 |---|---|
 | 0.5 | Public transport: live delays, guidance during the journey |
+| Next | Google Play test track: the only way to see equusMap in a real car with Android Auto (needs a paid developer account) |
 | Later | F-Droid, Google Play, iOS, traffic, satellite, street view (Panoramax) |
 
 0.2.0 is the first public version; 1.0 comes after real use and the versions above (owner's decision, 2026-12-24).

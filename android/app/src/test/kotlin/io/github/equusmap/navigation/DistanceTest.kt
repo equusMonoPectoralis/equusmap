@@ -39,4 +39,14 @@ class DistanceTest {
         assertEquals(line.last(), lineAhead(Point(49.1, 2.2), line).last())
         assertEquals(line, lineAhead(line.first(), line))
     }
+
+    @Test fun `the way travelled does not jump on a road taken twice`() {
+        // North for 1112 m, then back on the same road.
+        val line = listOf(Point(48.0, 2.0), Point(48.01, 2.0), Point(48.0, 2.0))
+        val at = Point(48.003, 2.0)
+        val progress = LineProgress(line)
+        assertEquals(listOf(line[0], at), progress.until(at, 2224.0 - 333.6))
+        assertEquals(listOf(line[0], line[1], at), progress.until(at, 333.6))
+        assertEquals(emptyList<Point>(), LineProgress(emptyList()).until(at, 0.0))
+    }
 }

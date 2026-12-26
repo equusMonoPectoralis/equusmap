@@ -12,5 +12,5 @@ Date: 2026-12-24. Status: accepted.
 
 ## Consequences
 
-- Outside Google Play, each user must allow "Unknown sources" in Android Auto. This is a rule of Android Auto; the app cannot avoid it.
+- Corrected on 2026-12-26: in a real car, Android Auto only shows apps of the Car App Library that come from a trusted store, such as Google Play. "Unknown sources" does not apply to them ([Google](https://developer.android.com/training/cars/testing)). An APK from GitHub or F-Droid is therefore not shown.
 - Cars with Android built in (Android Automotive) are not a target: they install from Google Play only.

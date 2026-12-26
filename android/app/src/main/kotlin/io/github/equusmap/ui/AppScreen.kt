@@ -144,7 +144,7 @@ private fun BoxScope.GuidanceMap(model: MainViewModel, state: UiState, data: App
     MapCanvas(
         MapContent(
             style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(g.mode == TravelMode.CAR), region = (state.region as? Load.Ready)?.value,
-            pin = g.destination.point, marks = g.marks, routes = listOf(g.line), location = g.location ?: position,
+            pin = g.destination.point, marks = g.marks, routes = listOf(g.line), passed = g.passed, location = g.location ?: position,
             tracking = if (!state.following) Tracking.NONE else if (northUp) Tracking.DRIVING_NORTH else Tracking.DRIVING, overview = overview, guiding = true,
             top = WindowTop() + hidden.first, bottom = hidden.second, start = if (landscape) WindowSide(left = true) + with(density) { SidePanel.roundToPx() } else 0, end = WindowSide(left = false),
         ),
@@ -232,7 +232,6 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
     val lines = remember(routes) { routes.map { r -> r.line } }
     BackHandler(state.picking != null, model::cancelPicking)
     BackHandler(panel != Panel.None && state.picking == null) {
-        if (directions?.along != null) { model.along(null); return@BackHandler }
         val to = directions?.to
         model.show(if (to != null) Panel.Spot(to) else Panel.None)
     }
@@ -260,11 +259,7 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             return@BoxWithConstraints
         }
         if (panel == Panel.None) start = 0
-        // The places found come first: their number is the one of the list.
-        val marks = remember(directions?.along, directions?.stops) {
-            (directions?.along?.places as? Load.Ready)?.value.orEmpty().map { Mark(it.place.point, directions?.along?.kind?.image ?: STOP) } +
-                directions?.stops.orEmpty().map { Mark(it.point, STOP) }
-        }
+        val marks = remember(directions?.stops) { directions?.stops.orEmpty().map { Mark(it.point, STOP) } }
         val pin = (panel as? Panel.Spot)?.place ?: directions?.to
         val reach = panel as? Panel.Reach
         val zone = remember(reach?.area) { (reach?.area as? Load.Ready)?.value.orEmpty() }
@@ -277,13 +272,11 @@ private fun MapScreen(model: MainViewModel, state: UiState, data: AppData, dark:
             ),
             remember(model) {
                 val onCentre = { p: Point -> centre = p }
-                val marked = { i: Int -> ((model.state.value.panel as? Panel.Directions)?.along?.places as? Load.Ready)?.value?.getOrNull(i)?.let { model.addStop(it.place) }; Unit }
                 object : MapEvents {
                     override fun onLongPress(at: Point) = model.longPress(at)
                     override fun onTap(at: Point) = model.tap(at)
                     override fun onRouteTap(index: Int) = model.select(index)
                     override fun onMoved(centre: Point, zoom: Double) { model.mapCentre = centre; model.mapZoom = zoom; onCentre(centre) }
-                    override fun onMark(index: Int) { marked(index) }
                     override fun onTrackingLost() = model.follow(false)
                 }
             },

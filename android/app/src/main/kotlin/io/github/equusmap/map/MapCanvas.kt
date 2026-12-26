@@ -81,6 +81,8 @@ data class MapContent(
     val lookAt: Point? = null,
     val routes: List<List<Point>> = emptyList(),
     val selected: Int = 0,
+    /** The way already travelled, in grey over the route. */
+    val passed: List<List<Point>> = emptyList(),
     val legs: List<MapLeg> = emptyList(),
     /** Points joined by straight lines. */
     val measure: List<Point> = emptyList(),
@@ -258,6 +260,9 @@ fun MapCanvas(content: MapContent, events: MapEvents, description: String, modif
             }
         }
         ready.getSourceAs<GeoJsonSource>(ROUTES)?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+    LaunchedEffect(ready, content.passed) {
+        ready.getSourceAs<GeoJsonSource>(PASSED)?.setGeoJson(FeatureCollection.fromFeatures(content.passed.filter { it.size > 1 }.map { way -> Feature.fromGeometry(LineString.fromLngLats(way.map { it.geo() })) }))
     }
     LaunchedEffect(ready, content.marks) {
         val features = content.marks.mapIndexed { i, mark -> Feature.fromGeometry(mark.at.geo()).apply { addNumberProperty("index", i); addStringProperty("image", mark.image) } }

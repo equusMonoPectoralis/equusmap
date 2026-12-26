@@ -110,7 +110,7 @@ class CarMap(private val car: CarContext, private val model: CarModel) : Surface
                 MapCanvas(
                     MapContent(
                         style = style, dark = dark, options = data.mapOptions, kinds = data.kinds(true), marks = g?.marks.orEmpty(), region = region,
-                        pin = pin?.point, routes = lines, selected = if (g == null) view.selected else 0, location = g?.location ?: position,
+                        pin = pin?.point, routes = lines, passed = g?.passed.orEmpty(), selected = if (g == null) view.selected else 0, location = g?.location ?: position,
                         tracking = when { !view.following || (g == null && pin != null) -> Tracking.NONE; g != null -> Tracking.DRIVING; else -> Tracking.NORTH },
                         top = room.top, bottom = height - room.bottom, start = room.left, end = width - room.right,
                     ),

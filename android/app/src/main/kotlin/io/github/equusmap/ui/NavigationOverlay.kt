@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,6 +61,7 @@ import io.github.equusmap.Along
 import io.github.equusmap.Load
 import io.github.equusmap.R
 import io.github.equusmap.data.PlaceKind
+import io.github.equusmap.data.TravelMode
 import io.github.equusmap.navigation.Guidance
 import io.github.equusmap.navigation.Navigator
 import io.github.equusmap.navigation.RouteStatus
@@ -84,9 +86,12 @@ fun BoxScope.NavigationOverlay(
     val view = LocalView.current
     DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     var top = 0
-    var bottom = 0
+    var bottom by remember { mutableIntStateOf(0) }
+    var covered by remember { mutableIntStateOf(0) }
     var looking by rememberSaveable { mutableStateOf(false) }
-    if (looking && !g.arrived) AheadSheet(navigator, g) { looking = false }
+    var wanted by rememberSaveable { mutableStateOf<PlaceKind?>(null) }
+    val look = { kind: PlaceKind? -> wanted = kind; looking = true }
+    if (looking && !g.arrived) AheadSheet(navigator, g, wanted) { looking = false }
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(Space.m)) {
         val side = if (landscape) Modifier.width(SidePanel) else Modifier.fillMaxWidth()
         Column(
@@ -102,7 +107,7 @@ fun BoxScope.NavigationOverlay(
             }
         }
         Column(
-            side.align(if (landscape) Alignment.BottomStart else Alignment.BottomCenter).onSizeChanged { bottom = if (landscape) 0 else it.height; onCovered(top, bottom) },
+            side.align(if (landscape) Alignment.BottomStart else Alignment.BottomCenter).onSizeChanged { covered = it.height; bottom = if (landscape) 0 else it.height; onCovered(top, bottom) },
             horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             // Beside the button when nothing else is there, to leave more of the map.
@@ -112,11 +117,19 @@ fun BoxScope.NavigationOverlay(
                 if (beside) Attribution(Modifier.align(Alignment.BottomStart).padding(end = 58.dp))
                 if (!following) Button(onRecentre, Modifier.align(Alignment.Center).heightIn(min = 48.dp)) { Text(stringResource(R.string.recentre)) }
                 // Without the server, nobody knows what is along the route.
-                if (!offline) Surface({ looking = true }, Modifier.align(Alignment.CenterEnd).size(50.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+                if (!offline) Surface({ look(null) }, Modifier.align(Alignment.CenterEnd).size(50.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
                     Box(contentAlignment = Alignment.Center) { AppIcon(R.drawable.ic_search, Modifier.size(25.dp), stringResource(R.string.along_route)) }
                 }
             }
             Trip(navigator, g, onOverview)
+        }
+        // What a driver needs most, in one touch. Lying down, the screen is too low for them.
+        if (g.mode == TravelMode.CAR && following && !offline && !g.arrived && !landscape) Column(
+            Modifier.align(Alignment.BottomEnd).padding(bottom = with(LocalDensity.current) { covered.toDp() } + Space.s), verticalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            for (kind in listOf(PlaceKind.CHARGING, PlaceKind.FUEL)) Surface({ look(kind) }, shape = CircleShape, color = Color.Transparent, shadowElevation = 6.dp) {
+                Disc(kind.icon, kind.tone, 50.dp, stringResource(kind.label))
+            }
         }
     }
 }
@@ -219,8 +232,8 @@ private fun Trip(navigator: Navigator, g: Guidance, onOverview: () -> Unit) {
 /** Looks for fuel, food or a rest on what is left of the route: one touch makes it a stop. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AheadSheet(navigator: Navigator, g: Guidance, onClose: () -> Unit) {
-    var kind by rememberSaveable { mutableStateOf<PlaceKind?>(null) }
+private fun AheadSheet(navigator: Navigator, g: Guidance, wanted: PlaceKind?, onClose: () -> Unit) {
+    var kind by rememberSaveable { mutableStateOf(wanted) }
     var attempt by remember { mutableIntStateOf(0) }
     var places by remember { mutableStateOf<Load<List<AlongPlace>>>(Load.Idle) }
     LaunchedEffect(kind, attempt) {

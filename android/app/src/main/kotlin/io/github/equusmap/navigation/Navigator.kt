@@ -78,6 +78,8 @@ data class Guidance(
     val rests: List<Place> = emptyList(),
     /** The last change of stops was given up: no route was found through them. */
     val stopsRefused: Boolean = false,
+    /** The way already travelled: one line for each route followed, the current one last. */
+    val passed: List<List<Point>> = emptyList(),
     /** No position for a while: the distances on screen are old. */
     val gpsLost: Boolean = false,
 ) {
@@ -108,6 +110,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
     private var restJob: Job? = null
     private var routeJob: Job? = null
     private var meters = 0.0
+    private var progress = LineProgress(emptyList())
 
     fun start(route: Route, destination: Place, mode: TravelMode, stops: List<Place> = emptyList()) {
         stop()
@@ -128,7 +131,8 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         backend.use(this, true)
         startedAt = System.currentTimeMillis() / 1000
         meters = 0.0
-        guidance.value = Guidance(destination, mode, route.line, metersLeft = route.distance, secondsLeft = route.durationSeconds, stops = stops)
+        guidance.value = Guidance(destination, mode, route.line, metersLeft = route.distance, secondsLeft = route.durationSeconds, stops = stops, passed = listOf(emptyList()))
+        progress = LineProgress(route.line)
         engine.startNavigation(route, config(mode))
         // Refused when the phone sleeps and only the car is on; the car then keeps the app alive.
         try { context.startForegroundService(Intent(context, NavigationService::class.java)) } catch (_: IllegalStateException) { }
@@ -199,7 +203,8 @@ class Navigator(private val context: Context, private val store: AppStore, priva
                 monitor.onRouteReplaced()
                 catcher.reset()
                 lastAttemptFailed = false
-                guidance.update { it?.copy(line = route.line, status = RouteStatus.ON_ROUTE, computing = false) }
+                progress = LineProgress(route.line)
+                guidance.update { it?.copy(line = route.line, status = RouteStatus.ON_ROUTE, computing = false, passed = it.passed + listOf(emptyList())) }
                 findRests()
             } catch (_: ServerException) {
                 monitor.onRerouteFailed()
@@ -265,7 +270,7 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         val accuracy = trip.userLocation.horizontalAccuracy
         val at = trip.userLocation.coordinates.point
         if (hasArrived(distanceToLine(at, current.line.takeLast(1)), trip.progress.distanceRemaining, accuracy, current.mode.turnMeters().toDouble())) {
-            guidance.update { it?.copy(arrived = true, status = RouteStatus.ON_ROUTE, metersLeft = 0.0, secondsLeft = 0.0) }
+            guidance.update { it?.copy(arrived = true, status = RouteStatus.ON_ROUTE, metersLeft = 0.0, secondsLeft = 0.0, passed = it.passed.dropLast(1) + listOf(it.line)) }
             return
         }
         passStops(at, trip.progress.distanceRemaining)
@@ -291,7 +296,9 @@ class Navigator(private val context: Context, private val store: AppStore, priva
         val shown = if (decision.status == RouteStatus.ON_ROUTE) trip.snappedUserLocation else raw
         if (decision.status == RouteStatus.ON_ROUTE) lastAttemptFailed = false
         val status = if (decision.status == RouteStatus.OFF_ROUTE && lastAttemptFailed) RouteStatus.OFF_ROUTE_OFFLINE else decision.status
-        guidance.update { it?.copy(status = status, location = shown.toAndroidLocation()) }
+        // Off the route, the grey part stays where it was left.
+        val passed = if (status == RouteStatus.ON_ROUTE) current.passed.dropLast(1) + listOf(progress.until(shown.coordinates.point, trip.progress.distanceRemaining)) else current.passed
+        guidance.update { it?.copy(status = status, location = shown.toAndroidLocation(), passed = passed) }
         if (!decision.reroute) return
         changeRoute(engine, at, raw.courseOverGround?.degrees?.toDouble()) {
             lastAttemptFailed = true

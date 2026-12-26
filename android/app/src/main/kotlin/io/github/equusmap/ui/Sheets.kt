@@ -70,7 +70,6 @@ import io.github.equusmap.data.AppData
 import io.github.equusmap.data.Favorite
 import io.github.equusmap.data.FavoriteKind
 import io.github.equusmap.data.Place
-import io.github.equusmap.data.PlaceKind
 import io.github.equusmap.data.TravelMode
 import io.github.equusmap.map
 import io.github.equusmap.net.durationSeconds
@@ -175,15 +174,6 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
         return
     }
     val transit by model.transit.collectAsStateWithLifecycle()
-    panel.along?.let { along ->
-        Row(Modifier.padding(start = Space.xl, end = Space.s), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.along_route), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            IconAction(R.drawable.ic_close, R.string.close) { model.along(null) }
-        }
-        KindRow(PlaceKind.onTheWay.sortedByDescending { it == along.kind }, along.kind, Modifier.padding(vertical = Space.s), model::along)
-        AlongList(along, { model.along(along.kind) }) { model.addStop(it) }
-        return
-    }
     ModeBar(panel, transit && panel.stops.isEmpty(), model::travel)
     if (panel.mode == TravelMode.TRANSIT) { TransitSheet(model, panel); return }
     when (val routes = panel.routes) {
@@ -202,12 +192,8 @@ fun ColumnScope.RouteSheet(model: MainViewModel, state: UiState, panel: Panel.Di
             ) {
                 AppIcon(R.drawable.ic_navigate); Text(stringResource(R.string.start), Modifier.padding(start = Space.s), style = MaterialTheme.typography.titleMedium)
             }
-            Row(Modifier.padding(start = Space.l, end = Space.s, top = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.along_route), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-                TextButton({ model.openSearch(SearchFor.STOP) }) { Text(stringResource(R.string.add_stop)) }
-            }
-            KindRow(PlaceKind.onTheWay, null, onKind = model::along)
-            HorizontalDivider(Modifier.padding(top = Space.m))
+            TextButton({ model.openSearch(SearchFor.STOP) }, Modifier.padding(horizontal = Space.l)) { Text(stringResource(R.string.add_stop)) }
+            HorizontalDivider()
             val steps = routes.value.getOrNull(panel.selected)?.steps.orEmpty()
             LazyColumn(Modifier.weight(1f)) {
                 itemsIndexed(steps) { i, step ->

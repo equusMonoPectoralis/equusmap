@@ -53,7 +53,6 @@ sealed interface Panel {
         val time: TravelTime = TravelTime(),
         /** Places to go through, in order. */
         val stops: List<Place> = emptyList(),
-        val along: Along? = null,
     ) : Panel {
         val routes: Load<List<Route>> get() = byMode[mode] ?: Load.Idle
     }

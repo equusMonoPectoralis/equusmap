@@ -44,6 +44,7 @@ fun goodColor() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Colo
 object RouteColors {
     fun selected(dark: Boolean) = if (dark) "#7DB7F5" else "#1A73C7"
     fun outline(dark: Boolean) = if (dark) "#0D3B66" else "#0F4C86"
+    fun passed(dark: Boolean) = if (dark) "#66717A" else "#9AA5AE"
     fun alternative(dark: Boolean) = if (dark) "#64717B" else "#7D8B96"
 }
 

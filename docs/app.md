@@ -21,7 +21,7 @@ If the server has no map yet, the app shows the world. Choose a region by touchi
 - **Services**: a green tick on the server means that everything works, an orange triangle that a part has stopped, red that nothing answers. Open the line to see each part. If one stops, the map says so and the rest goes on. If your server does not have it, the app says so and links to the guide.
 - **Links** `geo:` from other apps open here.
 
-During the guidance, the magnifying glass looks for fuel, a rest area, food and more on what is left of the route, with the time each place adds. One touch makes it a stop; the cross beside a stop removes it. This needs the server.
+During the guidance, the way already travelled turns grey. By car, two buttons look for fuel and for charging; the magnifying glass looks for these, a rest area, food and more, on what is left of the route, with the time each place adds. One touch makes it a stop; the cross beside a stop removes it. This needs the server.
 
 A new route is computed only when you stay more than 40 m from the route for 8 seconds, and at most every 15 seconds. Coming back cancels it. If the server does not answer, the old route stays and the app tries again.
 
@@ -29,12 +29,7 @@ A new route is computed only when you stay more than 40 m from the route for 8 s
 
 The car shows your saved and recent places, the search, the routes and the guidance, on the same map as the phone. During the guidance, the magnifying glass adds a stop on the way. Connect the phone to your server first; it can then stay in your pocket.
 
-Android Auto hides apps that do not come from Google Play. Once, on the phone:
-
-1. Settings, **Connected devices**, **Android Auto** (search "Android Auto" if it is elsewhere).
-2. At the bottom, tap **Version** ten times and accept the developer mode.
-3. In the menu at the top right, **Developer settings**, turn on **Unknown sources**.
-4. Unplug and plug the phone again. If equusMap is missing, add it in **Customize launcher**.
+**A real car only shows equusMap if it was installed from a store that Android Auto trusts, such as Google Play.** This is a [rule of Google](https://developer.android.com/training/cars/testing). The "Unknown sources" option of Android Auto lifts it for music and messaging apps, not for navigation apps. That is why a music app installed from an APK appears in the car and equusMap does not. equusMap is not on Google Play yet, so for now the guidance runs on the phone.
 
 ## Offline maps
 

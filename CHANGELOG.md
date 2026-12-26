@@ -14,6 +14,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 - The locate button and the map credits sit just above the bottom bar, and buttons are about 10 % smaller.
 - Choosing one of several buttons side by side no longer changes their size.
 - The compass stays on screen during guidance: one touch puts the north at the top, another the road, and the map keeps following.
+- The way already travelled turns grey, on the phone and in the car.
+- Fuel and charging have their own buttons during guidance by car. The row of places before the start is gone: it is on the way that they are needed.
+- The guide said that a setting makes equusMap appear in a car without Google Play. That is wrong for navigation apps, and corrected.
 - A long server name stays on one line in the settings.
 - Fixed: "Wrong, expired or already used code" shown although the phone was connected. The QR code was read twice.
 - Fixed: the port `:443` shown after the name of the server.

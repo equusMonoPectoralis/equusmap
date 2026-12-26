@@ -26,6 +26,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.LineString
 
 internal const val ROUTES = "app-routes"
+internal const val PASSED = "app-passed"
 internal const val LEGS = "app-legs"
 internal const val PIN = "app-pin"
 internal const val MARKS = "app-marks"
@@ -53,6 +54,7 @@ internal fun prepare(res: Resources, style: Style, dark: Boolean) {
     style.addLayer(FillLayer(SHAPE, SHAPE).withProperties(P.fillColor(RouteColors.selected(dark)), P.fillOpacity(0.25f)))
     style.addLayer(LineLayer("$SHAPE-line", SHAPE).withProperties(P.lineColor(RouteColors.selected(dark)), P.lineWidth(2.5f)))
     style.addSource(GeoJsonSource(ROUTES))
+    style.addSource(GeoJsonSource(PASSED))
     style.addSource(GeoJsonSource(LEGS))
     style.addSource(GeoJsonSource(PIN))
     style.addSource(GeoJsonSource(MARKS))
@@ -69,6 +71,7 @@ internal fun prepare(res: Resources, style: Style, dark: Boolean) {
         .withProperties(order, P.lineColor(pick(RouteColors.outline(dark), RouteColors.alternative(dark))), width(3f), *round)
     val line = LineLayer(ROUTES, ROUTES)
         .withProperties(order, P.lineColor(pick(RouteColors.selected(dark), RouteColors.alternative(dark))), width(0f), *round)
+    val passed = LineLayer(PASSED, PASSED).withProperties(P.lineColor(RouteColors.passed(dark)), width(3f), *round)
     val firstLabel = style.layers.firstOrNull { it is SymbolLayer }?.id
     fun kind(name: String) = Expression.eq(Expression.get("kind"), Expression.literal(name))
     val color = Expression.toColor(Expression.get("color"))
@@ -86,7 +89,7 @@ internal fun prepare(res: Resources, style: Style, dark: Boolean) {
     val cycling = LineLayer(CYCLING, "map").withSourceLayer("transportation").withFilter(Expression.raw(CYCLEWAYS))
         .withProperties(P.lineColor(if (dark) "#5FD38A" else "#1E8E4A"), P.lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(11, 1f), Expression.stop(15, 2.5f), Expression.stop(18, 6f))), *round, P.visibility(Property.NONE))
     val under = listOfNotNull(cycling.takeIf { style.getSource("map") != null }, zone, zoneEdge)
-    for (layer in under + listOf(outline, line, walk, edge, ride, stops)) if (firstLabel != null) style.addLayerBelow(layer, firstLabel) else style.addLayer(layer)
+    for (layer in under + listOf(outline, line, passed, walk, edge, ride, stops)) if (firstLabel != null) style.addLayerBelow(layer, firstLabel) else style.addLayer(layer)
     style.addImage(PIN, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_pin, null)))
     style.addImage(FINISH, checkNotNull(ResourcesCompat.getDrawable(res, R.drawable.map_finish, null)))
     style.addLayer(LineLayer(MEASURE, MEASURE).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("LineString"))).withProperties(P.lineColor(RouteColors.selected(dark)), P.lineWidth(4f), *round))

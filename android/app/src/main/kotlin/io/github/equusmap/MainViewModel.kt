@@ -18,7 +18,6 @@ import io.github.equusmap.data.forNewServer
 import io.github.equusmap.map.PhoneLocation
 import io.github.equusmap.navigation.metersAlong
 import io.github.equusmap.navigation.metersBetween
-import io.github.equusmap.net.AlongPlace
 import io.github.equusmap.net.Health
 import io.github.equusmap.net.Journeys
 import io.github.equusmap.net.MapRegion
@@ -79,7 +78,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val regions: StateFlow<Load<List<MapRegion>>> = catalogue.asStateFlow()
     private var searchJob: Job? = null
     private var routeJobs: List<Job> = emptyList()
-    private var alongJob: Job? = null
     private var reachJob: Job? = null
     private var locationJob: Job? = null
     private val sync = Sync(store)
@@ -345,7 +343,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun show(panel: Panel) {
         routeJobs.forEach { it.cancel() }
-        alongJob?.cancel()
         reachJob?.cancel()
         ui.update { it.copy(panel = panel, waitingForPosition = false) }
     }
@@ -424,18 +421,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun setStops(stops: List<Place>) {
         // Public transport has its own stops.
-        changeDirections { copy(stops = stops, along = null, mode = if (mode == TravelMode.TRANSIT && stops.isNotEmpty()) TravelMode.CAR else mode) }
+        changeDirections { copy(stops = stops, mode = if (mode == TravelMode.TRANSIT && stops.isNotEmpty()) TravelMode.CAR else mode) }
         computeRoute()
-    }
-
-    /** Looks for places close to the chosen route; null puts the route back. */
-    fun along(kind: PlaceKind?) {
-        alongJob?.cancel()
-        fun put(along: Along?) = changeDirections { copy(along = along) }
-        val p = state.value.panel as? Panel.Directions ?: return
-        val line = p.route()?.line
-        if (kind == null || line == null) { put(null); return }
-        alongJob = run<List<AlongPlace>>({ put(Along(kind, it)) }) { backend.along(kind, line, p.mode, language) }
     }
 
     /** Nothing happens when the route is no longer on the screen. */
@@ -450,21 +437,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun showMode(mode: TravelMode) =
-        changeDirections { copy(mode = mode, selected = 0, along = null) }
+        changeDirections { copy(mode = mode, selected = 0) }
 
     fun travelAt(time: TravelTime) {
         changeDirections { copy(time = time) }
         computeRoute()
     }
 
-    fun select(index: Int) = changeDirections { copy(selected = index, along = null) }
+    fun select(index: Int) = changeDirections { copy(selected = index) }
 
     fun computeRoute() {
         val p = state.value.panel as? Panel.Directions ?: return
         val to = p.to ?: return
         val from = p.from?.point ?: here.value?.point
         routeJobs.forEach { it.cancel() }
-        along(null)
         ui.update { it.copy(waitingForPosition = from == null) }
         if (from == null) return
         // All at once, the chosen one first: the times can be compared and changing is immediate.

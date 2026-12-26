@@ -54,6 +54,24 @@ fun lineAhead(at: Point, line: List<Point>): List<Point> {
     return listOf(at) + line.drop(next)
 }
 
+/**
+ * The part of [line] already travelled. The search stays near the distance told by
+ * the engine: a road taken in both directions, or a crossing, must not jump ahead.
+ */
+class LineProgress(private val line: List<Point>) {
+    private val before = DoubleArray(line.size).also { for (i in 1 until line.size) it[i] = it[i - 1] + metersBetween(line[i - 1], line[i]) }
+
+    fun until(at: Point, metersLeft: Double): List<Point> {
+        if (line.size < 2) return emptyList()
+        val done = (before.last() - metersLeft).coerceIn(0.0, before.last())
+        val near = (1 until line.size).filter { before[it] >= done - WINDOW_METERS && before[it - 1] <= done + WINDOW_METERS }
+        val end = near.minByOrNull { distanceToLine(at, listOf(line[it - 1], line[it])) } ?: return emptyList()
+        return line.subList(0, end) + at
+    }
+
+    private companion object { const val WINDOW_METERS = 150.0 }
+}
+
 /** The same line with at most [max] points, regularly chosen; the ends stay. */
 fun thin(line: List<Point>, max: Int = 2_500): List<Point> {
     if (line.size <= max) return line
